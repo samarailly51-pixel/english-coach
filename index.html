@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#087f8c" />
+    <title>English Coach | Speaking & Listening</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero" aria-label="English coach dashboard">
+        <img class="hero-media" src="./assets/english-coach-hero.png" alt="English study desk with notebook, laptop, flashcards, and headset" />
+        <div class="hero-overlay"></div>
+        <div class="hero-content">
+          <nav class="topbar" aria-label="Primary">
+            <div class="brand">
+              <span class="brand-mark" aria-hidden="true">EC</span>
+              <span>English Coach</span>
+            </div>
+            <div class="top-actions">
+              <a href="#practice">听说训练</a>
+              <a href="#listening">听力</a>
+              <a href="#dialogue">对话</a>
+              <a href="#expressions">素材库</a>
+              <a href="#weekly-report">周报</a>
+            </div>
+            <button id="installApp" class="install-app" type="button" hidden>安装应用</button>
+          </nav>
+
+          <div class="hero-copy">
+            <p class="eyebrow">Speaking + Listening First</p>
+            <h1>先练到听得懂、敢开口、接得住话。</h1>
+            <p class="hero-lede">
+              当前先围绕口语和听力建立每天可执行的训练节奏。雅思先作为长期目标保留，等工作稳定后再切换到考试冲刺。
+            </p>
+            <div class="hero-controls" aria-label="Goal controls">
+              <label>
+                长期雅思目标
+                <select id="targetBand">
+                  <option value="6.5">Band 6.5</option>
+                  <option value="7.0" selected>Band 7.0</option>
+                  <option value="7.5">Band 7.5</option>
+                  <option value="8.0">Band 8.0</option>
+                </select>
+              </label>
+              <label>
+                每天听说训练
+                <select id="dailyMinutes">
+                  <option value="25">25 分钟</option>
+                  <option value="45" selected>45 分钟</option>
+                  <option value="60">60 分钟</option>
+                  <option value="90">90 分钟</option>
+                </select>
+              </label>
+              <button id="saveGoal" type="button">保存计划</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard" aria-label="Training dashboard">
+        <div class="dashboard-grid">
+          <section class="panel coach-panel" id="practice">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Today</p>
+                <h2>今日训练闭环</h2>
+              </div>
+              <button class="icon-button" id="refreshPlan" type="button" aria-label="刷新计划" title="刷新计划">
+                <span aria-hidden="true">↻</span>
+              </button>
+            </div>
+            <div class="daily-flow">
+              <div class="daily-flow-head">
+                <div>
+                  <strong id="dailyFlowPercent">0%</strong>
+                  <p id="dailyFlowStatus">完成 0/5 个步骤</p>
+                </div>
+                <button id="resetDailyFlow" class="secondary" type="button">重置今日</button>
+              </div>
+              <div class="daily-progress" aria-label="今日训练进度">
+                <span id="dailyProgressBar"></span>
+              </div>
+              <div class="daily-checklist" id="dailyChecklist"></div>
+            </div>
+            <h3 class="subheading">推荐时间安排</h3>
+            <div class="plan-list" id="planList"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Core Skills</p>
+                <h2>听说能力雷达</h2>
+              </div>
+            </div>
+            <div class="skill-bars" id="skillBars"></div>
+          </section>
+
+          <section class="panel listening-panel wide" id="listening">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Listening Lab</p>
+                <h2>听力跟读实验室</h2>
+              </div>
+              <div class="toolbar">
+                <select id="speechRate" aria-label="播放语速">
+                  <option value="0.75">慢速</option>
+                  <option value="0.9" selected>清晰</option>
+                  <option value="1">自然</option>
+                  <option value="1.15">稍快</option>
+                </select>
+                <button id="newDrill" type="button">换一句</button>
+              </div>
+            </div>
+            <div class="listening-card">
+              <div>
+                <p class="drill-label">今日句子</p>
+                <p class="drill-sentence" id="drillSentence"></p>
+                <p class="drill-tip" id="drillTip"></p>
+              </div>
+              <div class="drill-actions">
+                <button id="playSentence" type="button">播放</button>
+                <button id="playChunks" class="secondary" type="button">分块听</button>
+                <button id="saveDrillExpression" class="secondary" type="button">收藏句子</button>
+              </div>
+            </div>
+            <label class="input-label" for="dictationBox">听完后默写你听到的内容</label>
+            <div class="dictation-row">
+              <textarea id="dictationBox" rows="4" placeholder="Type what you heard..."></textarea>
+              <button id="checkDictation" type="button">检查</button>
+            </div>
+            <div class="feedback" id="dictationFeedback" aria-live="polite"></div>
+          </section>
+
+          <section class="panel wide">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Speaking</p>
+                <h2>口语输出训练</h2>
+              </div>
+              <button id="newPrompt" type="button">换题</button>
+            </div>
+            <div class="prompt-box">
+              <p id="speakingPrompt"></p>
+              <div class="chips" id="promptChips"></div>
+            </div>
+            <div class="pronunciation-card">
+              <div class="pronunciation-head">
+                <div>
+                  <p class="drill-label">Pronunciation Check</p>
+                  <h3>跟读评分</h3>
+                  <span class="pronunciation-provider" id="pronunciationProviderStatus">浏览器估分</span>
+                </div>
+                <div class="pronunciation-score" aria-label="跟读得分">
+                  <strong id="pronunciationScore">--</strong>
+                  <span>分</span>
+                </div>
+              </div>
+              <p class="pronunciation-target" id="pronunciationTarget"></p>
+              <div class="pronunciation-actions">
+                <button id="playPronunciationTarget" class="secondary" type="button">播放原句</button>
+                <button id="startPronunciationTest" type="button">开始跟读评分</button>
+              </div>
+              <p class="recording-status" id="pronunciationStatus">先听原句，再点击评分并完整复述。评分结果为浏览器语音识别估算。</p>
+              <div class="pronunciation-result" id="pronunciationResult" aria-live="polite"></div>
+              <div class="pronunciation-progress" id="pronunciationProgress" aria-live="polite"></div>
+            </div>
+            <div class="recording-card">
+              <div class="recording-head">
+                <div>
+                  <p class="drill-label">Recording</p>
+                  <h3>口语录音复盘</h3>
+                </div>
+                <strong id="recordingTimer">00:00</strong>
+              </div>
+              <div class="recording-controls">
+                <button id="startRecording" type="button">开始录音</button>
+                <button id="stopRecording" class="secondary" type="button" disabled>停止</button>
+                <button id="saveRecording" class="secondary" type="button" disabled>保存本次练习</button>
+              </div>
+              <audio id="recordingPlayback" controls></audio>
+              <p class="recording-status" id="recordingStatus">建议录 30-90 秒，录完先回听，再写一句自评。</p>
+              <label class="input-label" for="recordingNote">自评 / 复述文本</label>
+              <textarea id="recordingNote" rows="4" placeholder="Example: I paused too often after the first sentence. Next time I will use shorter sentences."></textarea>
+              <div class="recording-history" id="recordingHistory" aria-live="polite"></div>
+            </div>
+            <label class="input-label" for="answerBox">用英文回答，优先表达清楚，再追求准确</label>
+            <textarea id="answerBox" rows="8" placeholder="Example: I would describe a time when..."></textarea>
+            <div class="feedback-actions">
+              <button id="analyzeAnswer" type="button">获取反馈</button>
+              <button id="speakAnswer" class="secondary" type="button">语音输入</button>
+              <button id="markDone" class="secondary" type="button">标记今日完成</button>
+            </div>
+            <div class="feedback" id="feedback" aria-live="polite"></div>
+          </section>
+
+          <section class="panel chat-panel" id="dialogue">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Dialogue</p>
+                <h2>和英语教练对话</h2>
+              </div>
+              <div class="dialogue-head-actions">
+                <span class="service-status" id="aiServiceStatus">本地教练</span>
+                <button id="clearConversation" class="secondary" type="button">清空对话</button>
+              </div>
+            </div>
+            <div class="dialogue-settings">
+              <label>
+                练习场景
+                <select id="conversationScenario">
+                  <option value="daily conversation">日常聊天</option>
+                  <option value="job interview">求职面试</option>
+                  <option value="foreign coworker">外国同事</option>
+                  <option value="restaurant">餐厅交流</option>
+                  <option value="travel">旅行沟通</option>
+                  <option value="phone call">英语电话</option>
+                  <option value="Chinese culture">介绍中国文化</option>
+                </select>
+              </label>
+              <label>
+                纠错强度
+                <select id="correctionLevel">
+                  <option value="free">自由交流</option>
+                  <option value="gentle" selected>温和纠错</option>
+                  <option value="strict">严格训练</option>
+                </select>
+              </label>
+              <label>
+                回复长度
+                <select id="responseLength">
+                  <option value="short" selected>简短自然</option>
+                  <option value="medium">多聊一点</option>
+                </select>
+              </label>
+              <label>
+                教练口音
+                <select id="voiceAccent">
+                  <option value="en-US" selected>美式英语</option>
+                  <option value="en-GB">英式英语</option>
+                </select>
+              </label>
+              <label>
+                朗读语速
+                <select id="coachSpeechRate">
+                  <option value="0.8">慢速</option>
+                  <option value="0.95" selected>自然</option>
+                  <option value="1.08">稍快</option>
+                </select>
+              </label>
+            </div>
+            <div class="dialogue-toggles">
+              <label><input id="showTranslation" type="checkbox" checked />显示中文</label>
+              <label><input id="autoSpeakCoach" type="checkbox" checked />自动朗读回复</label>
+              <label><input id="continuousConversation" type="checkbox" />连续语音对话</label>
+            </div>
+            <div class="chat-stream" id="chatStream" aria-live="polite"></div>
+            <div class="quick-replies" aria-label="快速练习">
+              <button class="secondary quick-reply" type="button" data-message="Let's practise listening and shadowing. Give me one short sentence to repeat.">跟读练习</button>
+              <button class="secondary quick-reply" type="button" data-message="Let's practise a real conversation. Please ask me a natural question.">真实对话</button>
+              <button class="secondary quick-reply" type="button" data-message="Please give me a realistic situation and let me respond naturally.">场景挑战</button>
+            </div>
+            <label class="input-label" for="chatInput">输入你想说的话，最好尽量用英文</label>
+            <div class="chat-composer">
+              <textarea id="chatInput" rows="4" placeholder="Example: I want to talk about my weekend plans."></textarea>
+              <div class="composer-actions">
+                <button id="speakToCoach" class="secondary" type="button">语音</button>
+                <button id="sendMessage" type="button">发送</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel expression-panel wide" id="expressions">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Study Library</p>
+                <h2>我的学习素材库</h2>
+              </div>
+              <div class="expression-count" aria-live="polite">
+                <strong id="expressionCount">0</strong>
+                <span>份素材</span>
+              </div>
+            </div>
+            <div class="library-stats" aria-label="素材数量">
+              <span>句子 <strong id="sentenceMaterialCount">0</strong></span>
+              <span>单词 <strong id="wordMaterialCount">0</strong></span>
+              <span>音频 <strong id="audioMaterialCount">0</strong></span>
+              <span>错句 <strong id="mistakeMaterialCount">0</strong></span>
+            </div>
+            <div class="expression-summary">
+              <div>
+                <strong id="reviewedTodayCount">0</strong>
+                <span>今日已复习</span>
+              </div>
+              <p id="expressionReviewHint">收藏真正会在交流里用到的句子和单词。</p>
+            </div>
+            <div class="library-toolbar">
+              <label class="library-search" for="materialSearch">
+                <span>搜索素材</span>
+                <input id="materialSearch" type="search" placeholder="搜索英文、中文意思或使用场景" />
+              </label>
+              <div class="library-filters" id="materialFilters" aria-label="素材类型筛选">
+                <button class="active" type="button" data-material-filter="all">全部</button>
+                <button class="secondary" type="button" data-material-filter="sentence">句子</button>
+                <button class="secondary" type="button" data-material-filter="word">单词</button>
+                <button class="secondary" type="button" data-material-filter="audio">音频</button>
+                <button class="secondary" type="button" data-material-filter="mistake">错句</button>
+              </div>
+            </div>
+            <div class="expression-form">
+              <label for="materialType">
+                素材类型
+                <select id="materialType">
+                  <option value="sentence">句子</option>
+                  <option value="word">单词</option>
+                </select>
+              </label>
+              <label for="expressionText">
+                英文内容
+                <input id="expressionText" type="text" placeholder="Example: Could you say that again a little more slowly?" />
+              </label>
+              <label for="expressionCategory">
+                使用场景
+                <select id="expressionCategory">
+                  <option value="日常交流">日常交流</option>
+                  <option value="没听懂时">没听懂时</option>
+                  <option value="工作交流">工作交流</option>
+                  <option value="自然追问">自然追问</option>
+                  <option value="表达观点">表达观点</option>
+                </select>
+              </label>
+              <button id="addExpression" type="button">加入素材库</button>
+            </div>
+            <label class="input-label" for="expressionNote">中文意思、使用提醒或例句（可选）</label>
+            <textarea class="expression-note-input" id="expressionNote" rows="2" placeholder="记录中文意思、使用场景，或者你自己的例句"></textarea>
+            <p class="form-status" id="expressionStatus" aria-live="polite"></p>
+            <audio class="library-audio-player" id="libraryAudioPlayback" controls></audio>
+            <div class="expression-list" id="expressionList"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Conversation</p>
+                <h2>听说交流目标</h2>
+              </div>
+            </div>
+            <ul class="milestones">
+              <li><span>1</span>能听懂慢速日常对话关键词</li>
+              <li><span>2</span>能自然回应并追问一句</li>
+              <li><span>3</span>能处理没听懂、请对方重复或换说法</li>
+              <li><span>4</span>能进行 15-20 分钟稳定交流</li>
+            </ul>
+          </section>
+
+          <section class="panel weekly-report-panel wide" id="weekly-report">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Weekly Review</p>
+                <h2>最近 7 天学习报告</h2>
+              </div>
+              <div class="weekly-report-tools">
+                <span id="weeklyDateRange"></span>
+                <button id="copyWeeklyReport" class="secondary" type="button">复制周报</button>
+                <button id="exportLearningData" class="secondary" type="button">导出备份</button>
+              </div>
+            </div>
+            <div class="weekly-metrics">
+              <article>
+                <strong id="weeklyTrainingDays">0</strong>
+                <span>训练天数</span>
+              </article>
+              <article>
+                <strong id="weeklyListeningCount">0</strong>
+                <span>听力动作</span>
+              </article>
+              <article>
+                <strong id="weeklySpeakingCount">0</strong>
+                <span>口语输出</span>
+              </article>
+              <article>
+                <strong id="weeklyExpressionCount">0</strong>
+                <span>表达复习</span>
+              </article>
+            </div>
+            <div class="weekly-report-body">
+              <div>
+                <h3>每日训练节奏</h3>
+                <div class="weekly-chart" id="weeklyChart"></div>
+              </div>
+              <article class="weekly-coach-note">
+                <p class="drill-label">Coach Note</p>
+                <h3 id="weeklyCoachTitle">本周从今天开始</h3>
+                <p id="weeklyCoachText">完成一次听力和口语闭环后，这里会生成针对你的训练建议。</p>
+                <div class="weekly-score-line" id="weeklyScoreLine"></div>
+              </article>
+            </div>
+            <div class="daily-summary" id="dailySummary"></div>
+            <p class="form-status" id="weeklyReportStatus" aria-live="polite"></p>
+          </section>
+
+          <section class="panel" id="progress">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Progress</p>
+                <h2>本地进度</h2>
+              </div>
+            </div>
+            <div class="progress-ring" aria-label="Completion progress">
+              <div>
+                <strong id="streakDays">0</strong>
+                <span>连续天数</span>
+              </div>
+            </div>
+            <div class="stats">
+              <div>
+                <span id="sessionsDone">0</span>
+                <p>已完成训练</p>
+              </div>
+              <div>
+                <span id="savedBand">7.0</span>
+                <p>长期雅思</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mobile-nav" aria-label="移动端导航">
+      <a href="#practice">今日</a>
+      <a href="#listening">练习</a>
+      <a href="#expressions">素材库</a>
+      <a href="#weekly-report">周报</a>
+    </nav>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

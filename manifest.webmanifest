@@ -1,0 +1,43 @@
+{
+  "name": "English Coach - Speaking and Listening",
+  "short_name": "English Coach",
+  "description": "Personal English speaking, listening, conversation, and pronunciation coach.",
+  "lang": "zh-CN",
+  "start_url": "./#practice",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#087f8c",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "口语训练",
+      "short_name": "口语",
+      "url": "./#practice"
+    },
+    {
+      "name": "真人对话",
+      "short_name": "对话",
+      "url": "./#dialogue"
+    },
+    {
+      "name": "学习素材库",
+      "short_name": "素材库",
+      "url": "./#expressions"
+    }
+  ]
+}

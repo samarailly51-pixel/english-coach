@@ -1,4 +1,4 @@
-const CACHE_NAME = "english-coach-v9";
+const CACHE_NAME = "english-coach-v10";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./app.js",
   "./modules/learning-core.mjs",
   "./modules/api-client.mjs",
+  "./modules/voiceover-core.mjs",
   "./manifest.webmanifest",
   "./assets/english-coach-hero.png",
   "./assets/icon-192.png",

@@ -1571,6 +1571,212 @@ button.secondary:hover {
   font-size: 0.82rem;
 }
 
+.voiceover-panel {
+  background:
+    linear-gradient(150deg, rgba(230, 107, 79, 0.07), transparent 44%),
+    rgba(255, 255, 255, 0.96);
+}
+
+.voiceover-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(340px, 1.1fr);
+  gap: 18px;
+}
+
+.voiceover-source,
+.voiceover-result {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.voiceover-source {
+  align-content: start;
+}
+
+.voiceover-source textarea {
+  min-height: 244px;
+}
+
+.voiceover-source-meta,
+.voiceover-result-head,
+.voiceover-drafts-head,
+.voiceover-actions,
+.voiceover-metrics {
+  display: flex;
+  align-items: center;
+}
+
+.voiceover-source-meta,
+.voiceover-result-head,
+.voiceover-drafts-head {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.voiceover-source-meta {
+  margin: 8px 0 14px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.voiceover-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.voiceover-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.voiceover-result {
+  display: grid;
+  gap: 10px;
+}
+
+.voiceover-result-head h3,
+.voiceover-drafts h3 {
+  margin: 0;
+}
+
+.voiceover-metrics {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.voiceover-metrics span {
+  padding: 6px 9px;
+  border-radius: 999px;
+  color: var(--teal-deep);
+  background: rgba(8, 127, 140, 0.09);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.voiceover-result textarea {
+  min-height: auto;
+}
+
+#voiceoverHook {
+  min-height: 82px;
+}
+
+#voiceoverScript {
+  min-height: 270px;
+}
+
+.voiceover-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voiceover-keywords span {
+  padding: 7px 9px;
+  border: 1px solid rgba(8, 127, 140, 0.15);
+  border-radius: 8px;
+  color: #304454;
+  background: rgba(8, 127, 140, 0.06);
+  font-size: 0.8rem;
+}
+
+.voiceover-keywords span strong {
+  color: var(--teal-deep);
+}
+
+.voiceover-captions {
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: #f7f8f9;
+}
+
+.voiceover-captions summary {
+  cursor: pointer;
+  color: var(--teal-deep);
+  font-size: 0.84rem;
+  font-weight: 850;
+}
+
+.voiceover-captions ol {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding-left: 28px;
+  color: #435160;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.voiceover-drafts {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.voiceover-drafts-head span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.voiceover-draft-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.voiceover-draft {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.voiceover-draft strong,
+.voiceover-draft p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voiceover-draft p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.voiceover-draft-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.voiceover-draft-actions button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+}
+
+.voiceover-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
 .adaptive-panel {
   background:
     linear-gradient(135deg, rgba(8, 127, 140, 0.07), transparent 46%),
@@ -1743,6 +1949,14 @@ button.secondary:hover {
   .adaptive-layout {
     grid-template-columns: 1fr;
   }
+
+  .voiceover-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .voiceover-draft-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 680px) {
@@ -1825,6 +2039,22 @@ button.secondary:hover {
   .assessment-form label output {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+
+  .voiceover-settings,
+  .voiceover-draft-list {
+    grid-template-columns: 1fr;
+  }
+
+  .voiceover-result-head,
+  .voiceover-source-meta,
+  .voiceover-drafts-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .voiceover-metrics {
+    justify-content: flex-start;
   }
 
   .weekly-metrics {
@@ -1916,7 +2146,7 @@ button.secondary:hover {
     left: 10px;
     z-index: 20;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     min-height: 52px;
     padding: 4px;
     border: 1px solid rgba(23, 32, 42, 0.12);

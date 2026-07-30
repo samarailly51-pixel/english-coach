@@ -8,6 +8,14 @@ import {
   validateBackupPayload,
 } from "./modules/learning-core.mjs";
 import { apiFetch, getApiBaseUrl, setApiBaseUrl } from "./modules/api-client.mjs";
+import {
+  buildVoiceoverPrompt,
+  composeVoiceoverText,
+  estimateVoiceoverSeconds,
+  formatVoiceoverForClipboard,
+  normalizeVoiceoverResult,
+  segmentVoiceoverCaptions,
+} from "./modules/voiceover-core.mjs";
 
 const prompts = [
   {
@@ -100,8 +108,8 @@ const planTemplates = {
   ],
 };
 
-const stateKey = "englishCoachStateV7";
-const legacyStateKeys = ["englishCoachStateV6"];
+const stateKey = "englishCoachStateV8";
+const legacyStateKeys = ["englishCoachStateV7", "englishCoachStateV6"];
 const audioDbName = "englishCoachAudioDB";
 const audioStoreName = "recordings";
 const defaultState = {
@@ -133,6 +141,7 @@ const defaultState = {
   showTranslation: true,
   autoSpeakCoach: true,
   continuousConversation: false,
+  voiceoverDrafts: [],
   assessment: {
     completed: false,
     listening: 50,
@@ -259,6 +268,28 @@ const saveApiBaseUrlButton = document.querySelector("#saveApiBaseUrl");
 const apiBaseStatus = document.querySelector("#apiBaseStatus");
 const importLearningData = document.querySelector("#importLearningData");
 const importLearningFile = document.querySelector("#importLearningFile");
+const voiceoverForm = document.querySelector("#voiceoverForm");
+const voiceoverSource = document.querySelector("#voiceoverSource");
+const voiceoverSourceCount = document.querySelector("#voiceoverSourceCount");
+const voiceoverStyle = document.querySelector("#voiceoverStyle");
+const voiceoverDuration = document.querySelector("#voiceoverDuration");
+const voiceoverAudience = document.querySelector("#voiceoverAudience");
+const generateVoiceover = document.querySelector("#generateVoiceover");
+const copyVoiceoverPrompt = document.querySelector("#copyVoiceoverPrompt");
+const voiceoverStatus = document.querySelector("#voiceoverStatus");
+const voiceoverServiceStatus = document.querySelector("#voiceoverServiceStatus");
+const voiceoverTitle = document.querySelector("#voiceoverTitle");
+const voiceoverHook = document.querySelector("#voiceoverHook");
+const voiceoverScript = document.querySelector("#voiceoverScript");
+const voiceoverWordCount = document.querySelector("#voiceoverWordCount");
+const voiceoverEstimatedTime = document.querySelector("#voiceoverEstimatedTime");
+const previewVoiceover = document.querySelector("#previewVoiceover");
+const stopVoiceover = document.querySelector("#stopVoiceover");
+const copyVoiceover = document.querySelector("#copyVoiceover");
+const saveVoiceoverDraft = document.querySelector("#saveVoiceoverDraft");
+const voiceoverKeywords = document.querySelector("#voiceoverKeywords");
+const voiceoverCaptions = document.querySelector("#voiceoverCaptions");
+const voiceoverDraftList = document.querySelector("#voiceoverDraftList");
 
 let mediaRecorder;
 let recordingStream;
@@ -275,6 +306,7 @@ let chatBusy = false;
 let pronunciationProvider = "browser";
 let azureAudioCapture;
 let installPrompt;
+let currentVoiceover;
 
 targetBand.value = state.targetBand;
 dailyMinutes.value = state.dailyMinutes;
@@ -612,6 +644,82 @@ function renderAdaptiveFocus() {
       <p>${escapeHtml(secondary.action)}</p>
     </article>
   `;
+}
+
+function getVoiceoverSettings() {
+  return {
+    style: voiceoverStyle.value,
+    duration: Number(voiceoverDuration.value),
+    audience: voiceoverAudience.value,
+  };
+}
+
+function getEditedVoiceover() {
+  const result = normalizeVoiceoverResult(
+    {
+      ...(currentVoiceover || {}),
+      title: voiceoverTitle.value,
+      hook: voiceoverHook.value,
+      script: voiceoverScript.value,
+    },
+    voiceoverSource.value,
+    getVoiceoverSettings(),
+  );
+  if (currentVoiceover?.id) result.id = currentVoiceover.id;
+  if (currentVoiceover?.createdAt) result.createdAt = currentVoiceover.createdAt;
+  return result;
+}
+
+function renderVoiceoverDerived(result = getEditedVoiceover()) {
+  const spokenText = composeVoiceoverText(result);
+  const wordCount = spokenText.split(/\s+/).filter(Boolean).length;
+  const captions = segmentVoiceoverCaptions(spokenText);
+  voiceoverWordCount.textContent = wordCount;
+  voiceoverEstimatedTime.textContent = estimateVoiceoverSeconds(spokenText);
+  voiceoverKeywords.innerHTML = result.keywords.length
+    ? result.keywords
+        .map((item) => `<span><strong>${escapeHtml(item.english)}</strong>${item.chinese ? ` · ${escapeHtml(item.chinese)}` : ""}</span>`)
+        .join("")
+    : "";
+  voiceoverCaptions.innerHTML = captions.length
+    ? captions.map((caption) => `<li>${escapeHtml(caption)}</li>`).join("")
+    : "<li>输入或生成英文稿后，这里会自动拆分成适合口播字幕的短句。</li>";
+}
+
+function renderVoiceoverResult(result) {
+  currentVoiceover = normalizeVoiceoverResult(result, result.source, result.settings);
+  if (result.id) currentVoiceover.id = result.id;
+  if (result.createdAt) currentVoiceover.createdAt = result.createdAt;
+  voiceoverSource.value = currentVoiceover.source;
+  voiceoverSourceCount.textContent = `${currentVoiceover.source.length}/2400`;
+  voiceoverStyle.value = currentVoiceover.settings.style;
+  voiceoverDuration.value = String(currentVoiceover.settings.duration);
+  voiceoverAudience.value = currentVoiceover.settings.audience;
+  voiceoverTitle.value = currentVoiceover.title;
+  voiceoverHook.value = currentVoiceover.hook;
+  voiceoverScript.value = currentVoiceover.script;
+  renderVoiceoverDerived(currentVoiceover);
+}
+
+function renderVoiceoverDrafts() {
+  const drafts = state.voiceoverDrafts || [];
+  if (!drafts.length) {
+    voiceoverDraftList.innerHTML = '<p class="voiceover-empty">还没有保存草稿。生成或编辑英文稿后，可以保存到这里继续修改。</p>';
+    return;
+  }
+  voiceoverDraftList.innerHTML = drafts
+    .map((draft) => `
+      <article class="voiceover-draft">
+        <strong>${escapeHtml(draft.title || draft.hook || "未命名口播")}</strong>
+        <p>${escapeHtml(draft.source || draft.script)}</p>
+        <p>${draft.durationSeconds || estimateVoiceoverSeconds(draft.script)} 秒 · ${new Date(draft.createdAt).toLocaleDateString("zh-CN")}</p>
+        <div class="voiceover-draft-actions">
+          <button class="secondary" type="button" data-load-voiceover="${escapeHtml(draft.id)}">继续编辑</button>
+          <button class="secondary" type="button" data-delete-voiceover="${escapeHtml(draft.id)}">删除</button>
+        </div>
+      </article>
+    `)
+    .join("");
 }
 
 function renderChat() {
@@ -971,12 +1079,16 @@ async function checkAiService() {
     const config = await response.json();
     aiServiceStatus.textContent = config.deepSeekConfigured ? `${config.model} 在线` : "本地教练";
     aiServiceStatus.dataset.online = String(Boolean(config.deepSeekConfigured));
+    voiceoverServiceStatus.textContent = config.deepSeekConfigured ? `${config.model} 可用` : "需要 AI 后端";
+    voiceoverServiceStatus.dataset.online = String(Boolean(config.deepSeekConfigured));
     pronunciationProvider = config.azureSpeechConfigured ? "azure" : "browser";
     pronunciationProviderStatus.textContent = config.azureSpeechConfigured ? "Azure 音素评分" : "浏览器估分";
     pronunciationProviderStatus.dataset.online = String(Boolean(config.azureSpeechConfigured));
   } catch {
     aiServiceStatus.textContent = "本地教练";
     aiServiceStatus.dataset.online = "false";
+    voiceoverServiceStatus.textContent = "需要 AI 后端";
+    voiceoverServiceStatus.dataset.online = "false";
     pronunciationProvider = "browser";
     pronunciationProviderStatus.textContent = "浏览器估分";
     pronunciationProviderStatus.dataset.online = "false";
@@ -1992,6 +2104,147 @@ saveApiBaseUrlButton.addEventListener("click", async () => {
   }
 });
 
+voiceoverSource.addEventListener("input", () => {
+  voiceoverSourceCount.textContent = `${voiceoverSource.value.length}/2400`;
+});
+
+[voiceoverTitle, voiceoverHook, voiceoverScript].forEach((control) => {
+  control.addEventListener("input", () => {
+    currentVoiceover = getEditedVoiceover();
+    renderVoiceoverDerived(currentVoiceover);
+  });
+});
+
+voiceoverForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const source = voiceoverSource.value.trim();
+  if (source.length < 10) {
+    voiceoverStatus.textContent = "请先输入至少一句完整的中文原稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+
+  generateVoiceover.disabled = true;
+  generateVoiceover.textContent = "正在改写…";
+  voiceoverStatus.textContent = "正在保留原意并调整成自然口播节奏…";
+  voiceoverStatus.dataset.tone = "neutral";
+  try {
+    const settings = getVoiceoverSettings();
+    const response = await apiFetch("/api/voiceover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source, settings }),
+    }, 45_000);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "英译口播服务暂不可用");
+    const result = normalizeVoiceoverResult(data, source, settings);
+    renderVoiceoverResult(result);
+    voiceoverStatus.textContent = result.notes
+      ? `口播稿已生成。翻译提醒：${result.notes}`
+      : "口播稿已生成，可以直接修改、朗读预览或保存草稿。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch (error) {
+    voiceoverStatus.textContent = `${error.message || "生成失败"}。可以使用“复制备用提示词”，或先配置线上 AI 后端。`;
+    voiceoverStatus.dataset.tone = "error";
+  } finally {
+    generateVoiceover.disabled = false;
+    generateVoiceover.textContent = "生成英文口播";
+  }
+});
+
+copyVoiceoverPrompt.addEventListener("click", async () => {
+  const source = voiceoverSource.value.trim();
+  if (!source) {
+    voiceoverStatus.textContent = "请先输入中文原稿，再复制提示词。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(buildVoiceoverPrompt(source, getVoiceoverSettings()));
+    voiceoverStatus.textContent = "备用提示词已复制，可粘贴到任意支持中文的 AI 中生成英文口播稿。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch {
+    voiceoverStatus.textContent = "复制失败，请确认浏览器允许访问剪贴板。";
+    voiceoverStatus.dataset.tone = "error";
+  }
+});
+
+previewVoiceover.addEventListener("click", () => {
+  const script = composeVoiceoverText(getEditedVoiceover());
+  if (!script) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  speak(script, { lang: state.voiceAccent, rate: 0.92 });
+  voiceoverStatus.textContent = "正在用浏览器英语语音朗读。可以边听边修改停顿和句长。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+stopVoiceover.addEventListener("click", () => {
+  window.speechSynthesis?.cancel();
+  voiceoverStatus.textContent = "朗读已停止。";
+  voiceoverStatus.dataset.tone = "neutral";
+});
+
+copyVoiceover.addEventListener("click", async () => {
+  const result = getEditedVoiceover();
+  if (!result.script) {
+    voiceoverStatus.textContent = "还没有可以复制的英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(formatVoiceoverForClipboard(result));
+    voiceoverStatus.textContent = "英文标题、开场、口播稿和重点表达已复制。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch {
+    voiceoverStatus.textContent = "复制失败，请确认浏览器允许访问剪贴板。";
+    voiceoverStatus.dataset.tone = "error";
+  }
+});
+
+saveVoiceoverDraft.addEventListener("click", () => {
+  const result = getEditedVoiceover();
+  if (!result.script) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿，再保存草稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  const draft = {
+    ...result,
+    id: currentVoiceover?.id || `voiceover-${Date.now()}`,
+    createdAt: Date.now(),
+  };
+  state.voiceoverDrafts = [draft, ...(state.voiceoverDrafts || []).filter((item) => item.id !== draft.id)].slice(0, 12);
+  currentVoiceover = draft;
+  saveState();
+  renderVoiceoverDrafts();
+  voiceoverStatus.textContent = "草稿已保存在当前浏览器，并会包含在完整备份中。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+voiceoverDraftList.addEventListener("click", (event) => {
+  const loadButton = event.target.closest("[data-load-voiceover]");
+  const deleteButton = event.target.closest("[data-delete-voiceover]");
+  if (loadButton) {
+    const draft = state.voiceoverDrafts.find((item) => item.id === loadButton.dataset.loadVoiceover);
+    if (!draft) return;
+    renderVoiceoverResult(draft);
+    voiceoverStatus.textContent = "草稿已载入，可以继续修改、朗读或重新生成。";
+    voiceoverStatus.dataset.tone = "success";
+    document.querySelector("#voiceover").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (deleteButton) {
+    state.voiceoverDrafts = state.voiceoverDrafts.filter((item) => item.id !== deleteButton.dataset.deleteVoiceover);
+    if (currentVoiceover?.id === deleteButton.dataset.deleteVoiceover) currentVoiceover = undefined;
+    saveState();
+    renderVoiceoverDrafts();
+    voiceoverStatus.textContent = "草稿已删除。";
+    voiceoverStatus.dataset.tone = "neutral";
+  }
+});
+
 newDrill.addEventListener("click", () => {
   state.drillIndex = (state.drillIndex + 1) % listeningDrills.length;
   dictationBox.value = "";
@@ -2394,4 +2647,6 @@ resetPronunciationPanel();
 renderRecordings();
 renderExpressions();
 renderWeeklyReport();
+renderVoiceoverDrafts();
+renderVoiceoverDerived();
 checkAiService();

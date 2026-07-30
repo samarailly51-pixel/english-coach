@@ -1,4 +1,6 @@
-export const CURRENT_STATE_VERSION = 7;
+import { normalizeVoiceoverResult } from "./voiceover-core.mjs";
+
+export const CURRENT_STATE_VERSION = 8;
 
 const assessmentDefaults = {
   completed: false,
@@ -98,6 +100,14 @@ export function migrateState(input, defaults) {
       note: cleanString(item.note),
       dateLabel: cleanString(item.dateLabel, 160),
       durationMs: clamp(item.durationMs, 0, 60 * 60 * 1_000),
+    }));
+  state.voiceoverDrafts = validArray(state.voiceoverDrafts)
+    .filter((item) => item && typeof item === "object")
+    .slice(0, 20)
+    .map((item) => ({
+      ...normalizeVoiceoverResult(item, item.source, item.settings),
+      id: cleanString(item.id, 160),
+      createdAt: Math.max(0, Number(item.createdAt) || 0),
     }));
   state.pronunciationHistory = validArray(state.pronunciationHistory)
     .map(cleanPronunciationAttempt)

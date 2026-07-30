@@ -79,3 +79,14 @@ test("static server never exposes source or environment files", async () => {
   assert.equal(source.status, 404);
   assert.equal(environment.status, 404);
 });
+
+test("voiceover endpoint is protected when AI credentials are absent", async () => {
+  const response = await fetch(`${baseUrl}/api/voiceover`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "今天分享三个提高效率的方法。" }),
+  });
+
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /not configured/i);
+});

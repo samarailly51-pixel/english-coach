@@ -22,6 +22,7 @@ const defaults = {
   expressions: [],
   recordings: [],
   pronunciationHistory: [],
+  voiceoverDrafts: [],
   dailyFlowDone: [],
   weeklyActivity: {},
   assessment: {
@@ -54,11 +55,20 @@ test("migrateState sanitizes imported roles and constrains plan settings", () =>
   const state = migrateState({
     dailyMinutes: "999999",
     chatMessages: [{ role: 'coach" onclick="alert(1)', text: "Imported" }],
+    voiceoverDrafts: [{
+      id: "draft-1",
+      source: "中文原稿",
+      title: "My title",
+      script: "A short English script for speaking.",
+      settings: { style: "knowledge", duration: 30, audience: "global" },
+    }],
   }, defaults);
 
   assert.equal(state.dailyMinutes, defaults.dailyMinutes);
   assert.equal(state.chatMessages[0].role, "user");
   assert.equal(state.chatMessages[0].text, "Imported");
+  assert.equal(state.voiceoverDrafts[0].id, "draft-1");
+  assert.equal(state.voiceoverDrafts[0].settings.style, "knowledge");
 });
 
 test("adaptive focus selects the learner's weakest evidenced skill", () => {

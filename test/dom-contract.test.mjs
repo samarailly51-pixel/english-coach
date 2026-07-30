@@ -19,4 +19,5 @@ test("offline shell includes every browser module", async () => {
   const worker = await readFile(new URL("../service-worker.js", import.meta.url), "utf8");
   assert.match(worker, /\.\/modules\/learning-core\.mjs/);
   assert.match(worker, /\.\/modules\/api-client\.mjs/);
+  assert.match(worker, /\.\/modules\/voiceover-core\.mjs/);
 });

@@ -36,6 +36,7 @@
               <a href="#practice">听说训练</a>
               <a href="#listening">听力</a>
               <a href="#dialogue">对话</a>
+              <a href="#voiceover">英译口播</a>
               <a href="#expressions">素材库</a>
               <a href="#weekly-report">周报</a>
             </div>
@@ -333,6 +334,97 @@
             </div>
           </section>
 
+          <section class="panel voiceover-panel wide" id="voiceover">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Creator Studio</p>
+                <h2>英译口播工作室</h2>
+              </div>
+              <span class="service-status" id="voiceoverServiceStatus">需要 AI 后端</span>
+            </div>
+            <div class="voiceover-layout">
+              <form class="voiceover-source" id="voiceoverForm">
+                <label class="input-label" for="voiceoverSource">
+                  中文原稿
+                  <textarea id="voiceoverSource" maxlength="2400" rows="10" placeholder="粘贴你的中文短视频文案。系统会保留原意，并改写成更自然、适合真人朗读的英文口播稿。"></textarea>
+                </label>
+                <div class="voiceover-source-meta">
+                  <span id="voiceoverSourceCount">0/2400</span>
+                  <span>不会把原稿保存到服务器</span>
+                </div>
+                <div class="voiceover-settings">
+                  <label>
+                    口播风格
+                    <select id="voiceoverStyle">
+                      <option value="natural">自然口语</option>
+                      <option value="knowledge">知识科普</option>
+                      <option value="story">故事叙述</option>
+                      <option value="opinion">观点评论</option>
+                    </select>
+                  </label>
+                  <label>
+                    目标时长
+                    <select id="voiceoverDuration">
+                      <option value="30">约 30 秒</option>
+                      <option value="60" selected>约 60 秒</option>
+                      <option value="90">约 90 秒</option>
+                    </select>
+                  </label>
+                  <label>
+                    目标受众
+                    <select id="voiceoverAudience">
+                      <option value="global">普通国际受众</option>
+                      <option value="learners">英语学习者</option>
+                      <option value="professional">职场专业受众</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="voiceover-actions">
+                  <button id="generateVoiceover" type="submit">生成英文口播</button>
+                  <button id="copyVoiceoverPrompt" class="secondary" type="button">复制备用提示词</button>
+                </div>
+                <p class="form-status" id="voiceoverStatus" aria-live="polite"></p>
+              </form>
+
+              <div class="voiceover-result">
+                <div class="voiceover-result-head">
+                  <div>
+                    <p class="drill-label">English Script</p>
+                    <h3>可编辑英文稿</h3>
+                  </div>
+                  <div class="voiceover-metrics" aria-live="polite">
+                    <span><strong id="voiceoverWordCount">0</strong> 词</span>
+                    <span>约 <strong id="voiceoverEstimatedTime">0</strong> 秒</span>
+                  </div>
+                </div>
+                <label class="input-label" for="voiceoverTitle">英文标题</label>
+                <input id="voiceoverTitle" type="text" maxlength="240" placeholder="AI 生成后仍可手动修改" />
+                <label class="input-label" for="voiceoverHook">开场钩子</label>
+                <textarea id="voiceoverHook" rows="3" placeholder="A concise opening hook..."></textarea>
+                <label class="input-label" for="voiceoverScript">完整口播稿</label>
+                <textarea id="voiceoverScript" rows="11" placeholder="生成后的英文口播稿会显示在这里；你也可以直接粘贴自己的英文稿进行朗读和分句。"></textarea>
+                <div class="voiceover-actions">
+                  <button id="previewVoiceover" type="button">朗读预览</button>
+                  <button id="stopVoiceover" class="secondary" type="button">停止</button>
+                  <button id="copyVoiceover" class="secondary" type="button">复制成稿</button>
+                  <button id="saveVoiceoverDraft" class="secondary" type="button">保存草稿</button>
+                </div>
+                <div class="voiceover-keywords" id="voiceoverKeywords"></div>
+                <details class="voiceover-captions">
+                  <summary>查看分句字幕</summary>
+                  <ol id="voiceoverCaptions"></ol>
+                </details>
+              </div>
+            </div>
+            <div class="voiceover-drafts">
+              <div class="voiceover-drafts-head">
+                <h3>最近草稿</h3>
+                <span>仅保存在当前浏览器</span>
+              </div>
+              <div id="voiceoverDraftList" class="voiceover-draft-list"></div>
+            </div>
+          </section>
+
           <section class="panel expression-panel wide" id="expressions">
             <div class="panel-heading">
               <div>
@@ -495,6 +587,7 @@
     <nav class="mobile-nav" aria-label="移动端导航">
       <a href="#practice">今日</a>
       <a href="#listening">练习</a>
+      <a href="#voiceover">口播</a>
       <a href="#expressions">素材库</a>
       <a href="#weekly-report">周报</a>
     </nav>

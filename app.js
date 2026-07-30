@@ -1,3 +1,14 @@
+import {
+  CURRENT_STATE_VERSION,
+  buildAdaptivePlan,
+  calculateSkillScores,
+  getAdaptiveFocus,
+  migrateState,
+  scheduleReview,
+  validateBackupPayload,
+} from "./modules/learning-core.mjs";
+import { apiFetch, getApiBaseUrl, setApiBaseUrl } from "./modules/api-client.mjs";
+
 const prompts = [
   {
     question: "You meet a foreign coworker for the first time. Introduce yourself and ask one natural follow-up question.",
@@ -89,17 +100,12 @@ const planTemplates = {
   ],
 };
 
-const skills = [
-  ["Listening accuracy", 56],
-  ["Pronunciation", 48],
-  ["Response speed", 44],
-  ["Speaking confidence", 52],
-];
-
-const stateKey = "englishCoachStateV6";
+const stateKey = "englishCoachStateV7";
+const legacyStateKeys = ["englishCoachStateV6"];
 const audioDbName = "englishCoachAudioDB";
 const audioStoreName = "recordings";
 const defaultState = {
+  stateVersion: CURRENT_STATE_VERSION,
   targetBand: "7.0",
   dailyMinutes: "45",
   sessionsDone: 0,
@@ -127,6 +133,14 @@ const defaultState = {
   showTranslation: true,
   autoSpeakCoach: true,
   continuousConversation: false,
+  assessment: {
+    completed: false,
+    listening: 50,
+    pronunciation: 50,
+    response: 50,
+    confidence: 50,
+    assessedAt: "",
+  },
   chatMessages: [
     {
       role: "coach",
@@ -136,16 +150,6 @@ const defaultState = {
 };
 
 let state = loadState();
-if (!Array.isArray(state.expressions)) state.expressions = [];
-state.expressions = state.expressions.map((item) => ({
-  type: "sentence",
-  keywords: [],
-  mastery: 0,
-  nextReviewDate: todayKey(),
-  ...item,
-}));
-if (!state.weeklyActivity || typeof state.weeklyActivity !== "object") state.weeklyActivity = {};
-if (!Array.isArray(state.pronunciationHistory)) state.pronunciationHistory = [];
 
 const targetBand = document.querySelector("#targetBand");
 const dailyMinutes = document.querySelector("#dailyMinutes");
@@ -241,6 +245,20 @@ const pronunciationResult = document.querySelector("#pronunciationResult");
 const pronunciationProgress = document.querySelector("#pronunciationProgress");
 const pronunciationProviderStatus = document.querySelector("#pronunciationProviderStatus");
 const installApp = document.querySelector("#installApp");
+const assessmentForm = document.querySelector("#assessmentForm");
+const assessmentStatus = document.querySelector("#assessmentStatus");
+const adaptiveFocus = document.querySelector("#adaptiveFocus");
+const assessmentControls = {
+  listening: document.querySelector("#assessmentListening"),
+  pronunciation: document.querySelector("#assessmentPronunciation"),
+  response: document.querySelector("#assessmentResponse"),
+  confidence: document.querySelector("#assessmentConfidence"),
+};
+const apiBaseUrl = document.querySelector("#apiBaseUrl");
+const saveApiBaseUrlButton = document.querySelector("#saveApiBaseUrl");
+const apiBaseStatus = document.querySelector("#apiBaseStatus");
+const importLearningData = document.querySelector("#importLearningData");
+const importLearningFile = document.querySelector("#importLearningFile");
 
 let mediaRecorder;
 let recordingStream;
@@ -268,17 +286,29 @@ coachSpeechRate.value = state.coachSpeechRate;
 showTranslation.checked = state.showTranslation;
 autoSpeakCoach.checked = state.autoSpeakCoach;
 continuousConversation.checked = state.continuousConversation;
+Object.entries(assessmentControls).forEach(([key, control]) => {
+  control.value = state.assessment[key];
+  document.querySelector(`#assessment${key[0].toUpperCase()}${key.slice(1)}Value`).value = state.assessment[key];
+});
+apiBaseUrl.value = getApiBaseUrl();
 ensureDailyFlowDate();
 
 function loadState() {
   try {
-    return { ...defaultState, ...JSON.parse(localStorage.getItem(stateKey)) };
+    const current = localStorage.getItem(stateKey);
+    if (current) return migrateState(JSON.parse(current), defaultState);
+    for (const legacyKey of legacyStateKeys) {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) return migrateState(JSON.parse(legacy), defaultState);
+    }
+    return migrateState({}, defaultState);
   } catch {
-    return { ...defaultState };
+    return migrateState({}, defaultState);
   }
 }
 
 function saveState() {
+  state.stateVersion = CURRENT_STATE_VERSION;
   localStorage.setItem(stateKey, JSON.stringify(state));
 }
 
@@ -343,6 +373,8 @@ function recordTodayActivity(updates) {
   });
   saveState();
   renderWeeklyReport();
+  renderSkills();
+  if (state.assessment.completed) renderPlan();
 }
 
 function ensureDailyFlowDate() {
@@ -396,8 +428,67 @@ async function getRecordingBlob(id) {
   });
 }
 
+async function getAllRecordingBlobs() {
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(audioStoreName, "readonly");
+    const store = transaction.objectStore(audioStoreName);
+    const keysRequest = store.getAllKeys();
+    const valuesRequest = store.getAll();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(keysRequest.result.map((id, index) => ({ id: String(id), blob: valuesRequest.result[index] })));
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+async function replaceRecordingBlobs(entries) {
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(audioStoreName, "readwrite");
+    const store = transaction.objectStore(audioStoreName);
+    store.clear();
+    entries.forEach(({ id, blob }) => store.put(blob, id));
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, encoded] = dataUrl.split(",", 2);
+  const mime = header.startsWith("data:") && header.endsWith(";base64")
+    ? header.slice(5, -7)
+    : "";
+  if (!mime.startsWith("audio/") || !encoded) throw new Error("录音数据格式不正确");
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mime });
+}
+
 function renderPlan() {
-  const items = planTemplates[state.dailyMinutes] || planTemplates[45];
+  const items = state.assessment.completed
+    ? buildAdaptivePlan(state)
+    : planTemplates[state.dailyMinutes] || planTemplates[45];
   planList.innerHTML = items
     .map(
       ([time, title, body]) => `
@@ -440,14 +531,15 @@ function renderDailyFlow() {
 }
 
 function renderSkills() {
-  const bandBoost = Number(state.targetBand) >= 7.5 ? 4 : 0;
+  const scores = calculateSkillScores(state);
+  const skills = [
+    ["Listening accuracy", scores.listening],
+    ["Pronunciation", scores.pronunciation],
+    ["Response speed", scores.response],
+    ["Speaking confidence", scores.confidence],
+  ];
   skillBars.innerHTML = skills
-    .map(([name, value]) => {
-      let adjusted = value + bandBoost + state.sessionsDone * 2;
-      if (name === "Listening accuracy") adjusted += Math.round(state.listeningBestScore * 0.12);
-      if (name === "Pronunciation") adjusted += Math.round(state.pronunciationBestScore * 0.16);
-      if (name === "Response speed") adjusted += Math.min(state.listeningChecks * 2, 12);
-      adjusted = Math.min(adjusted, 94);
+    .map(([name, adjusted]) => {
       return `
         <div class="skill-row">
           <div class="skill-meta">
@@ -501,6 +593,25 @@ function renderRecordings() {
       `,
     )
     .join("");
+  renderAdaptiveFocus();
+}
+
+function renderAdaptiveFocus() {
+  const { primary, secondary } = getAdaptiveFocus(state);
+  assessmentStatus.textContent = state.assessment.completed ? "已建立基线" : "等待测评";
+  assessmentStatus.dataset.ready = String(Boolean(state.assessment.completed));
+  adaptiveFocus.innerHTML = `
+    <article class="adaptive-focus-card">
+      <span>今天第一重点 · ${primary.score} 分</span>
+      <h3>${escapeHtml(primary.label)}</h3>
+      <p>${escapeHtml(primary.action)}</p>
+    </article>
+    <article class="adaptive-focus-card secondary-focus">
+      <span>迁移练习 · ${secondary.score} 分</span>
+      <h3>${escapeHtml(secondary.label)}</h3>
+      <p>${escapeHtml(secondary.action)}</p>
+    </article>
+  `;
 }
 
 function renderChat() {
@@ -595,6 +706,8 @@ function addExpressionItem(text, category, note = "", type = "sentence", keyword
     reviewedDate: "",
     reviewCount: 0,
     mastery: 0,
+    reviewEase: 2.5,
+    reviewInterval: 0,
     nextReviewDate: todayKey(),
   });
   state.expressions = state.expressions.slice(0, 80);
@@ -853,7 +966,8 @@ function renderDailySummary() {
 
 async function checkAiService() {
   try {
-    const response = await fetch("/api/config");
+    const response = await apiFetch("/api/config", {}, 8_000);
+    if (!response.ok) throw new Error("Service unavailable");
     const config = await response.json();
     aiServiceStatus.textContent = config.deepSeekConfigured ? `${config.model} 在线` : "本地教练";
     aiServiceStatus.dataset.online = String(Boolean(config.deepSeekConfigured));
@@ -1088,8 +1202,8 @@ function renderFeedback(items) {
     .map(
       ([title, body]) => `
         <article class="feedback-card">
-          <h3>${title}</h3>
-          <p>${body}</p>
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(body)}</p>
         </article>
       `,
     )
@@ -1524,11 +1638,11 @@ async function stopAzurePronunciationAssessment() {
       reference: pronunciationTarget.textContent,
       locale: state.voiceAccent === "en-GB" ? "en-GB" : "en-US",
     });
-    const response = await fetch(`/api/pronunciation?${query}`, {
+    const response = await apiFetch(`/api/pronunciation?${query}`, {
       method: "POST",
       headers: { "Content-Type": "audio/wav" },
       body: wav,
-    });
+    }, 35_000);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Azure 评分失败");
     const issues = data.words
@@ -1719,7 +1833,7 @@ async function requestCoachResponse() {
     .filter((message) => !message.pending)
     .slice(-16)
     .map((message) => ({ role: message.role === "coach" ? "assistant" : "user", content: message.text }));
-  const response = await fetch("/api/chat", {
+  const response = await apiFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -1730,7 +1844,7 @@ async function requestCoachResponse() {
         responseLength: state.responseLength,
       },
     }),
-  });
+  }, 35_000);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "AI coach is unavailable");
   return data;
@@ -1753,6 +1867,8 @@ function saveCorrectionAsMistake(correction) {
     reviewedDate: "",
     reviewCount: 0,
     mastery: 0,
+    reviewEase: 2.5,
+    reviewInterval: 0,
     nextReviewDate: todayKey(),
     keywords: [],
   });
@@ -1826,6 +1942,55 @@ async function sendChatMessage(messageText = chatInput.value) {
     continueListening();
   }
 }
+
+Object.entries(assessmentControls).forEach(([key, control]) => {
+  const output = document.querySelector(`#assessment${key[0].toUpperCase()}${key.slice(1)}Value`);
+  control.addEventListener("input", () => {
+    output.value = control.value;
+  });
+});
+
+assessmentForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  state.assessment = {
+    completed: true,
+    listening: Number(assessmentControls.listening.value),
+    pronunciation: Number(assessmentControls.pronunciation.value),
+    response: Number(assessmentControls.response.value),
+    confidence: Number(assessmentControls.confidence.value),
+    assessedAt: new Date().toISOString(),
+  };
+  saveState();
+  renderPlan();
+  renderSkills();
+  renderFeedback([["Baseline saved", "能力基线已保存。之后的听写、跟读和开口记录会逐渐提高实际表现的权重。"]]);
+});
+
+saveApiBaseUrlButton.addEventListener("click", async () => {
+  saveApiBaseUrlButton.disabled = true;
+  apiBaseStatus.textContent = "正在检查服务…";
+  apiBaseStatus.dataset.tone = "neutral";
+  try {
+    const normalized = setApiBaseUrl(apiBaseUrl.value);
+    apiBaseUrl.value = normalized;
+    if (!normalized) {
+      apiBaseStatus.textContent = "已切换为同源或本地教练模式。";
+      apiBaseStatus.dataset.tone = "success";
+    } else {
+      const response = await apiFetch("/api/health", {}, 8_000);
+      if (!response.ok) throw new Error(`服务返回 ${response.status}`);
+      apiBaseStatus.textContent = "连接成功，线上 AI 能力已启用。";
+      apiBaseStatus.dataset.tone = "success";
+    }
+    await checkAiService();
+  } catch (error) {
+    apiBaseStatus.textContent = `连接失败：${error.message || "请检查地址和后端跨域设置"}`;
+    apiBaseStatus.dataset.tone = "error";
+    await checkAiService();
+  } finally {
+    saveApiBaseUrlButton.disabled = false;
+  }
+});
 
 newDrill.addEventListener("click", () => {
   state.drillIndex = (state.drillIndex + 1) % listeningDrills.length;
@@ -2044,15 +2209,12 @@ expressionList.addEventListener("click", (event) => {
 
   if (button.classList.contains("review-expression")) {
     const quality = Number(button.dataset.reviewQuality || 3);
-    item.reviewedDate = todayKey();
-    item.reviewCount = (Number(item.reviewCount) || 0) + 1;
-    item.mastery = Math.max(0, Math.min(8, (Number(item.mastery) || 0) + (quality === 1 ? -1 : quality === 5 ? 2 : 1)));
-    const interval = quality === 1 ? 1 : quality === 3 ? Math.max(2, item.mastery * 2) : Math.max(7, item.mastery * 3);
-    item.nextReviewDate = futureDateKey(interval);
+    const updated = scheduleReview(item, quality, todayKey());
+    Object.assign(item, updated);
     saveState();
     renderExpressions();
     recordTodayActivity({ expressionReviews: 1 });
-    setExpressionStatus(`已安排 ${interval} 天后复习。下一步：不用看文字，把这句话说出来。`, "success");
+    setExpressionStatus(`已安排 ${updated.reviewInterval} 天后复习。下一步：不用看文字，把这句话说出来。`, "success");
     return;
   }
 
@@ -2076,21 +2238,69 @@ copyWeeklyReport.addEventListener("click", async () => {
   }
 });
 
-exportLearningData.addEventListener("click", () => {
-  const backup = {
-    exportedAt: new Date().toISOString(),
-    version: 1,
-    note: "录音音频保存在浏览器 IndexedDB 中，本备份包含录音元数据但不包含二进制音频。",
-    state,
-  };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `english-coach-backup-${todayKey()}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  weeklyReportStatus.textContent = "学习数据备份已导出。录音音频仍保存在当前浏览器本地。";
-  weeklyReportStatus.dataset.tone = "success";
+exportLearningData.addEventListener("click", async () => {
+  exportLearningData.disabled = true;
+  weeklyReportStatus.textContent = "正在整理学习记录和录音…";
+  weeklyReportStatus.dataset.tone = "neutral";
+  try {
+    const audioEntries = await getAllRecordingBlobs();
+    const audio = await Promise.all(
+      audioEntries.map(async ({ id, blob }) => ({ id, type: blob.type, dataUrl: await blobToDataUrl(blob) })),
+    );
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      version: 2,
+      stateVersion: CURRENT_STATE_VERSION,
+      note: "此完整备份包含学习记录和本地录音，可在 English Coach 的恢复备份功能中导入。",
+      state,
+      audio,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `english-coach-full-backup-${todayKey()}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    weeklyReportStatus.textContent = `完整备份已导出，包含 ${audio.length} 条录音。`;
+    weeklyReportStatus.dataset.tone = "success";
+  } catch (error) {
+    weeklyReportStatus.textContent = `备份失败：${error.message || "请稍后重试"}`;
+    weeklyReportStatus.dataset.tone = "error";
+  } finally {
+    exportLearningData.disabled = false;
+  }
+});
+
+importLearningData.addEventListener("click", () => importLearningFile.click());
+
+importLearningFile.addEventListener("change", async () => {
+  const file = importLearningFile.files?.[0];
+  importLearningFile.value = "";
+  if (!file) return;
+  if (file.size > 120 * 1024 * 1024) {
+    weeklyReportStatus.textContent = "备份文件超过 120 MB，无法在浏览器中安全恢复。";
+    weeklyReportStatus.dataset.tone = "error";
+    return;
+  }
+
+  try {
+    const payload = JSON.parse(await file.text());
+    const restored = validateBackupPayload(payload, defaultState);
+    const confirmed = window.confirm("恢复备份会替换当前学习记录。建议先导出当前完整备份。确定继续吗？");
+    if (!confirmed) return;
+    if (Array.isArray(payload.audio)) {
+      const audioEntries = restored.audio.map((item) => ({ id: item.id, blob: dataUrlToBlob(item.dataUrl) }));
+      await replaceRecordingBlobs(audioEntries);
+    }
+    state = restored.state;
+    saveState();
+    weeklyReportStatus.textContent = `恢复完成，已导入 ${restored.audio.length} 条录音，正在刷新…`;
+    weeklyReportStatus.dataset.tone = "success";
+    window.setTimeout(() => window.location.reload(), 350);
+  } catch (error) {
+    weeklyReportStatus.textContent = `恢复失败：${error.message || "备份文件无法读取"}`;
+    weeklyReportStatus.dataset.tone = "error";
+  }
 });
 
 function saveDialogueSettings() {

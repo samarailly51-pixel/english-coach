@@ -29,6 +29,7 @@ jobs:
           mkdir _site
           cp index.html app.js styles.css manifest.webmanifest service-worker.js _site/
           cp -R assets _site/assets
+          cp -R modules _site/modules
           touch _site/.nojekyll
 
       - name: Configure Pages

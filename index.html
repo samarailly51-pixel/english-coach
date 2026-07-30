@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#087f8c" />
+    <meta name="description" content="专注听力、跟读和真实开口的自适应英语教练。" />
+    <meta name="english-coach-api" content="" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="English Coach" />
+    <meta property="og:description" content="听得懂 · 敢开口 · 接得住话" />
+    <meta property="og:image" content="https://samarailly51-pixel.github.io/english-coach/assets/og.png" />
+    <meta property="og:image:width" content="1536" />
+    <meta property="og:image:height" content="1024" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="English Coach" />
+    <meta name="twitter:description" content="听得懂 · 敢开口 · 接得住话" />
+    <meta name="twitter:image" content="https://samarailly51-pixel.github.io/english-coach/assets/og.png" />
     <title>English Coach | Speaking & Listening</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
@@ -98,6 +110,53 @@
               </div>
             </div>
             <div class="skill-bars" id="skillBars"></div>
+          </section>
+
+          <section class="panel adaptive-panel wide" id="adaptive-plan">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Adaptive Coach</p>
+                <h2>能力基线与今日重点</h2>
+              </div>
+              <span class="assessment-badge" id="assessmentStatus">等待测评</span>
+            </div>
+            <div class="adaptive-layout">
+              <form class="assessment-form" id="assessmentForm">
+                <p>按现在的真实感受评分。练习数据积累后，系统会逐渐用实际表现替代自评。</p>
+                <label>
+                  听懂关键词
+                  <input id="assessmentListening" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentListeningValue">50</output>
+                </label>
+                <label>
+                  发音和节奏
+                  <input id="assessmentPronunciation" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentPronunciationValue">50</output>
+                </label>
+                <label>
+                  即时回应
+                  <input id="assessmentResponse" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentResponseValue">50</output>
+                </label>
+                <label>
+                  开口信心
+                  <input id="assessmentConfidence" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentConfidenceValue">50</output>
+                </label>
+                <button type="submit">保存能力基线</button>
+              </form>
+              <div class="adaptive-focus" id="adaptiveFocus" aria-live="polite"></div>
+            </div>
+            <details class="cloud-settings">
+              <summary>线上 AI 服务设置</summary>
+              <p>GitHub Pages 可连接单独部署的 English Coach 后端；留空时自动使用本地教练。</p>
+              <div class="cloud-settings-row">
+                <label for="apiBaseUrl">后端地址</label>
+                <input id="apiBaseUrl" type="url" inputmode="url" placeholder="https://your-api.example.com" />
+                <button id="saveApiBaseUrl" class="secondary" type="button">保存并测试</button>
+              </div>
+              <p class="form-status" id="apiBaseStatus" aria-live="polite"></p>
+            </details>
           </section>
 
           <section class="panel listening-panel wide" id="listening">
@@ -366,7 +425,9 @@
               <div class="weekly-report-tools">
                 <span id="weeklyDateRange"></span>
                 <button id="copyWeeklyReport" class="secondary" type="button">复制周报</button>
-                <button id="exportLearningData" class="secondary" type="button">导出备份</button>
+                <button id="exportLearningData" class="secondary" type="button">完整备份</button>
+                <button id="importLearningData" class="secondary" type="button">恢复备份</button>
+                <input id="importLearningFile" type="file" accept="application/json,.json" hidden />
               </div>
             </div>
             <div class="weekly-metrics">
@@ -438,6 +499,6 @@
       <a href="#weekly-report">周报</a>
     </nav>
 
-    <script src="./app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

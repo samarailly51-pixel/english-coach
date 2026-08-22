@@ -60,7 +60,9 @@ test("migrateState sanitizes imported roles and constrains plan settings", () =>
       source: "中文原稿",
       title: "My title",
       script: "A short English script for speaking.",
-      settings: { style: "knowledge", duration: 30, audience: "global" },
+      stage: "ready",
+      youtube: { titles: ["A Short Script"], hashtags: ["#English"] },
+      settings: { style: "knowledge", duration: 180, audience: "global", format: "youtube_video" },
     }],
   }, defaults);
 
@@ -69,6 +71,8 @@ test("migrateState sanitizes imported roles and constrains plan settings", () =>
   assert.equal(state.chatMessages[0].text, "Imported");
   assert.equal(state.voiceoverDrafts[0].id, "draft-1");
   assert.equal(state.voiceoverDrafts[0].settings.style, "knowledge");
+  assert.equal(state.voiceoverDrafts[0].settings.format, "youtube_video");
+  assert.equal(state.voiceoverDrafts[0].stage, "ready");
 });
 
 test("adaptive focus selects the learner's weakest evidenced skill", () => {

@@ -1,6 +1,6 @@
 import { normalizeVoiceoverResult } from "./voiceover-core.mjs";
 
-export const CURRENT_STATE_VERSION = 8;
+export const CURRENT_STATE_VERSION = 9;
 
 const assessmentDefaults = {
   completed: false,

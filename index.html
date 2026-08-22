@@ -338,7 +338,7 @@
             <div class="panel-heading">
               <div>
                 <p class="section-kicker">Creator Studio</p>
-                <h2>英译口播工作室</h2>
+                <h2>YouTube 英文创作工作室</h2>
               </div>
               <span class="service-status" id="voiceoverServiceStatus">需要 AI 后端</span>
             </div>
@@ -346,13 +346,21 @@
               <form class="voiceover-source" id="voiceoverForm">
                 <label class="input-label" for="voiceoverSource">
                   中文原稿
-                  <textarea id="voiceoverSource" maxlength="2400" rows="10" placeholder="粘贴你的中文短视频文案。系统会保留原意，并改写成更自然、适合真人朗读的英文口播稿。"></textarea>
+                  <textarea id="voiceoverSource" maxlength="2400" rows="10" placeholder="粘贴你的中文选题、观点或视频草稿。系统会保留原意，并改写成适合 YouTube 国际观众的自然英文口播稿。"></textarea>
                 </label>
                 <div class="voiceover-source-meta">
                   <span id="voiceoverSourceCount">0/2400</span>
                   <span>不会把原稿保存到服务器</span>
                 </div>
                 <div class="voiceover-settings">
+                  <label>
+                    内容形态
+                    <select id="voiceoverFormat">
+                      <option value="youtube_short">YouTube Shorts</option>
+                      <option value="youtube_video">YouTube 长视频</option>
+                      <option value="general">通用英文口播</option>
+                    </select>
+                  </label>
                   <label>
                     口播风格
                     <select id="voiceoverStyle">
@@ -368,6 +376,17 @@
                       <option value="30">约 30 秒</option>
                       <option value="60" selected>约 60 秒</option>
                       <option value="90">约 90 秒</option>
+                      <option value="180">约 3 分钟</option>
+                      <option value="300">约 5 分钟</option>
+                    </select>
+                  </label>
+                  <label>
+                    创作阶段
+                    <select id="voiceoverStage">
+                      <option value="idea">选题</option>
+                      <option value="draft" selected>草稿</option>
+                      <option value="ready">待发布</option>
+                      <option value="published">已发布</option>
                     </select>
                   </label>
                   <label>
@@ -408,12 +427,54 @@
                   <button id="stopVoiceover" class="secondary" type="button">停止</button>
                   <button id="copyVoiceover" class="secondary" type="button">复制成稿</button>
                   <button id="saveVoiceoverDraft" class="secondary" type="button">保存草稿</button>
+                  <button id="openTeleprompter" class="secondary" type="button">打开提词器</button>
+                  <button id="downloadVoiceoverSrt" class="secondary" type="button">下载 SRT</button>
+                  <button id="practiceVoiceoverPronunciation" class="secondary" type="button">发音复练</button>
                 </div>
                 <div class="voiceover-keywords" id="voiceoverKeywords"></div>
                 <details class="voiceover-captions">
                   <summary>查看分句字幕</summary>
                   <ol id="voiceoverCaptions"></ol>
                 </details>
+                <section class="youtube-package" aria-label="YouTube 发布素材包">
+                  <div class="youtube-package-head">
+                    <div>
+                      <p class="drill-label">YouTube Package</p>
+                      <h3>发布素材包</h3>
+                    </div>
+                    <button id="copyYouTubePackage" class="secondary" type="button">复制素材包</button>
+                  </div>
+                  <div>
+                    <span class="youtube-field-label">标题备选</span>
+                    <div id="youtubeTitleOptions" class="youtube-title-options"></div>
+                  </div>
+                  <label class="input-label" for="youtubeDescription">视频简介</label>
+                  <textarea id="youtubeDescription" rows="5" placeholder="AI 生成的 YouTube description..."></textarea>
+                  <div class="youtube-fields">
+                    <label>
+                      缩略图短文案
+                      <input id="youtubeThumbnailText" type="text" maxlength="120" placeholder="3-6 words" />
+                    </label>
+                    <label>
+                      Hashtags
+                      <input id="youtubeHashtags" type="text" placeholder="#English #Learning" />
+                    </label>
+                  </div>
+                  <label class="input-label" for="youtubeCallToAction">结尾互动</label>
+                  <textarea id="youtubeCallToAction" rows="2" placeholder="A natural question or call to action..."></textarea>
+                  <label class="input-label" for="youtubePublishedUrl">发布链接（可选）</label>
+                  <input id="youtubePublishedUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." />
+                  <div class="youtube-planning">
+                    <details open>
+                      <summary>分镜 / B-roll 建议</summary>
+                      <ol id="youtubeBrollList"></ol>
+                    </details>
+                    <details>
+                      <summary>章节建议</summary>
+                      <ol id="youtubeChapterList"></ol>
+                    </details>
+                  </div>
+                </section>
               </div>
             </div>
             <div class="voiceover-drafts">
@@ -591,6 +652,32 @@
       <a href="#expressions">素材库</a>
       <a href="#weekly-report">周报</a>
     </nav>
+
+    <dialog class="teleprompter-dialog" id="teleprompterDialog">
+      <div class="teleprompter-shell">
+        <div class="teleprompter-head">
+          <div>
+            <p class="section-kicker">Teleprompter</p>
+            <h2 id="teleprompterTitle">English Voiceover</h2>
+          </div>
+          <button id="closeTeleprompter" class="secondary" type="button" aria-label="关闭提词器">关闭</button>
+        </div>
+        <div class="teleprompter-controls">
+          <label>
+            字号
+            <input id="teleprompterFontSize" type="range" min="28" max="72" value="46" />
+          </label>
+          <label>
+            滚动速度
+            <input id="teleprompterSpeed" type="range" min="10" max="80" value="34" />
+          </label>
+          <button id="startTeleprompter" type="button">开始</button>
+          <button id="pauseTeleprompter" class="secondary" type="button">暂停</button>
+          <button id="resetTeleprompter" class="secondary" type="button">回到开头</button>
+        </div>
+        <div id="teleprompterContent" class="teleprompter-content" tabindex="0"></div>
+      </div>
+    </dialog>
 
     <script type="module" src="./app.js"></script>
   </body>

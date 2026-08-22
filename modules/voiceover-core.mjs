@@ -11,6 +11,15 @@ const audienceLabels = {
   professional: "职场专业受众",
 };
 
+const formatLabels = {
+  youtube_short: "YouTube Shorts",
+  youtube_video: "YouTube 长视频",
+  general: "通用英文口播",
+};
+
+const allowedDurations = [30, 60, 90, 180, 300];
+const allowedStages = ["idea", "draft", "ready", "published"];
+
 function cleanText(value, maxLength = 8_000) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
@@ -51,13 +60,16 @@ export function buildVoiceoverPrompt(source, settings = {}) {
   const chinese = cleanText(source, 2_400);
   const style = styleLabels[settings.style] || styleLabels.natural;
   const audience = audienceLabels[settings.audience] || audienceLabels.global;
-  const duration = [30, 60, 90].includes(Number(settings.duration)) ? Number(settings.duration) : 60;
+  const format = formatLabels[settings.format] || formatLabels.youtube_short;
+  const duration = allowedDurations.includes(Number(settings.duration)) ? Number(settings.duration) : 60;
   return [
-    "请把下面的中文内容改写成自然、可信、适合真人口播的英文短视频脚本。",
+    "请把下面的中文内容改写成自然、可信、适合真人口播的英文 YouTube 脚本。",
+    `内容形态：${format}`,
     `风格：${style}`,
     `目标受众：${audience}`,
     `目标时长：约 ${duration} 秒`,
-    "要求：忠于原意；不要逐字硬译；使用适合朗读的短句和自然连接；保留事实边界；不要虚构数据；先给一句英文标题和一句抓人的开场，再给完整英文口播稿，最后列出 3-6 个值得学习的中英表达。",
+    "要求：忠于原意；不要逐字硬译；使用适合朗读的短句和自然连接；保留事实边界；不要虚构数据。",
+    "请输出英文标题、开场钩子、完整口播稿、3 个 YouTube 标题备选、视频简介、缩略图短文案、标签、结尾互动、B-roll 分镜建议，以及 3-6 个值得学习的中英表达。长视频还需给出章节建议。",
     "",
     "中文原稿：",
     chinese,
@@ -79,6 +91,39 @@ export function normalizeVoiceoverResult(input, source = "", settings = {}) {
         }))
         .filter((item) => item.english)
     : [];
+  const youtubeInput = result.youtube && typeof result.youtube === "object" ? result.youtube : {};
+  const youtube = {
+    titles: Array.isArray(youtubeInput.titles)
+      ? youtubeInput.titles.map((item) => cleanText(item, 240)).filter(Boolean).slice(0, 5)
+      : [],
+    description: cleanText(youtubeInput.description, 5_000),
+    thumbnailText: cleanText(youtubeInput.thumbnailText, 120),
+    hashtags: Array.isArray(youtubeInput.hashtags)
+      ? youtubeInput.hashtags.map((item) => cleanText(item, 80)).filter(Boolean).slice(0, 12)
+      : [],
+    callToAction: cleanText(youtubeInput.callToAction, 600),
+  };
+  const broll = Array.isArray(result.broll)
+    ? result.broll
+        .filter((item) => item && typeof item === "object")
+        .slice(0, 16)
+        .map((item) => ({
+          cue: cleanText(item.cue, 300),
+          visual: cleanText(item.visual, 600),
+        }))
+        .filter((item) => item.cue || item.visual)
+    : [];
+  const chapters = Array.isArray(result.chapters)
+    ? result.chapters
+        .filter((item) => item && typeof item === "object")
+        .slice(0, 20)
+        .map((item) => ({
+          seconds: Math.max(0, Math.round(Number(item.seconds) || 0)),
+          title: cleanText(item.title, 240),
+        }))
+        .filter((item) => item.title)
+        .sort((a, b) => a.seconds - b.seconds)
+    : [];
   return {
     source: cleanText(source, 2_400),
     title: cleanText(result.title, 240),
@@ -86,12 +131,18 @@ export function normalizeVoiceoverResult(input, source = "", settings = {}) {
     script,
     notes: cleanText(result.notes, 1_200),
     keywords,
+    youtube,
+    broll,
+    chapters,
+    stage: allowedStages.includes(result.stage) ? result.stage : "draft",
+    publishedUrl: cleanText(result.publishedUrl, 500),
     captions: segmentVoiceoverCaptions(spokenText),
     durationSeconds: estimateVoiceoverSeconds(spokenText),
     settings: {
       style: styleLabels[settings.style] ? settings.style : "natural",
       audience: audienceLabels[settings.audience] ? settings.audience : "global",
-      duration: [30, 60, 90].includes(Number(settings.duration)) ? Number(settings.duration) : 60,
+      format: formatLabels[settings.format] ? settings.format : "youtube_short",
+      duration: allowedDurations.includes(Number(settings.duration)) ? Number(settings.duration) : 60,
     },
   };
 }
@@ -106,4 +157,48 @@ export function formatVoiceoverForClipboard(result) {
     sections.push(`Key expressions\n${normalized.keywords.map((item) => `- ${item.english}${item.chinese ? ` — ${item.chinese}` : ""}`).join("\n")}`);
   }
   return sections.join("\n\n");
+}
+
+function formatSrtTime(totalSeconds) {
+  const milliseconds = Math.max(0, Math.round(totalSeconds * 1_000));
+  const hours = String(Math.floor(milliseconds / 3_600_000)).padStart(2, "0");
+  const minutes = String(Math.floor((milliseconds % 3_600_000) / 60_000)).padStart(2, "0");
+  const seconds = String(Math.floor((milliseconds % 60_000) / 1_000)).padStart(2, "0");
+  const ms = String(milliseconds % 1_000).padStart(3, "0");
+  return `${hours}:${minutes}:${seconds},${ms}`;
+}
+
+export function buildSrt(result) {
+  const normalized = normalizeVoiceoverResult(result, result?.source, result?.settings);
+  const captions = normalized.captions;
+  if (!captions.length) return "";
+  const totalSeconds = Math.max(normalized.durationSeconds, captions.length);
+  const totalWords = captions.reduce((sum, caption) => sum + caption.split(/\s+/).filter(Boolean).length, 0);
+  let cursor = 0;
+  return captions
+    .map((caption, index) => {
+      const wordCount = caption.split(/\s+/).filter(Boolean).length;
+      const share = totalWords ? wordCount / totalWords : 1 / captions.length;
+      const duration = Math.max(0.9, totalSeconds * share);
+      const start = cursor;
+      cursor = index === captions.length - 1 ? totalSeconds : Math.min(totalSeconds, cursor + duration);
+      return `${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(cursor)}\n${caption}`;
+    })
+    .join("\n\n");
+}
+
+export function formatYouTubePackage(result) {
+  const normalized = normalizeVoiceoverResult(result, result?.source, result?.settings);
+  const parts = [];
+  if (normalized.youtube.titles.length) {
+    parts.push(`TITLE OPTIONS\n${normalized.youtube.titles.map((title, index) => `${index + 1}. ${title}`).join("\n")}`);
+  }
+  if (normalized.youtube.description) parts.push(`DESCRIPTION\n${normalized.youtube.description}`);
+  if (normalized.youtube.thumbnailText) parts.push(`THUMBNAIL TEXT\n${normalized.youtube.thumbnailText}`);
+  if (normalized.youtube.hashtags.length) parts.push(`HASHTAGS\n${normalized.youtube.hashtags.join(" ")}`);
+  if (normalized.youtube.callToAction) parts.push(`CALL TO ACTION\n${normalized.youtube.callToAction}`);
+  if (normalized.chapters.length) {
+    parts.push(`CHAPTERS\n${normalized.chapters.map((item) => `${Math.floor(item.seconds / 60)}:${String(item.seconds % 60).padStart(2, "0")} ${item.title}`).join("\n")}`);
+  }
+  return parts.join("\n\n");
 }

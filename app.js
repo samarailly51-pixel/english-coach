@@ -1,3 +1,24 @@
+import {
+  CURRENT_STATE_VERSION,
+  buildAdaptivePlan,
+  calculateSkillScores,
+  getAdaptiveFocus,
+  migrateState,
+  scheduleReview,
+  validateBackupPayload,
+} from "./modules/learning-core.mjs";
+import { apiFetch, getApiBaseUrl, setApiBaseUrl } from "./modules/api-client.mjs";
+import {
+  buildVoiceoverPrompt,
+  buildSrt,
+  composeVoiceoverText,
+  estimateVoiceoverSeconds,
+  formatVoiceoverForClipboard,
+  formatYouTubePackage,
+  normalizeVoiceoverResult,
+  segmentVoiceoverCaptions,
+} from "./modules/voiceover-core.mjs";
+
 const prompts = [
   {
     question: "You meet a foreign coworker for the first time. Introduce yourself and ask one natural follow-up question.",
@@ -89,17 +110,12 @@ const planTemplates = {
   ],
 };
 
-const skills = [
-  ["Listening accuracy", 56],
-  ["Pronunciation", 48],
-  ["Response speed", 44],
-  ["Speaking confidence", 52],
-];
-
-const stateKey = "englishCoachStateV6";
+const stateKey = "englishCoachStateV9";
+const legacyStateKeys = ["englishCoachStateV8", "englishCoachStateV7", "englishCoachStateV6"];
 const audioDbName = "englishCoachAudioDB";
 const audioStoreName = "recordings";
 const defaultState = {
+  stateVersion: CURRENT_STATE_VERSION,
   targetBand: "7.0",
   dailyMinutes: "45",
   sessionsDone: 0,
@@ -127,6 +143,15 @@ const defaultState = {
   showTranslation: true,
   autoSpeakCoach: true,
   continuousConversation: false,
+  voiceoverDrafts: [],
+  assessment: {
+    completed: false,
+    listening: 50,
+    pronunciation: 50,
+    response: 50,
+    confidence: 50,
+    assessedAt: "",
+  },
   chatMessages: [
     {
       role: "coach",
@@ -136,16 +161,6 @@ const defaultState = {
 };
 
 let state = loadState();
-if (!Array.isArray(state.expressions)) state.expressions = [];
-state.expressions = state.expressions.map((item) => ({
-  type: "sentence",
-  keywords: [],
-  mastery: 0,
-  nextReviewDate: todayKey(),
-  ...item,
-}));
-if (!state.weeklyActivity || typeof state.weeklyActivity !== "object") state.weeklyActivity = {};
-if (!Array.isArray(state.pronunciationHistory)) state.pronunciationHistory = [];
 
 const targetBand = document.querySelector("#targetBand");
 const dailyMinutes = document.querySelector("#dailyMinutes");
@@ -241,6 +256,65 @@ const pronunciationResult = document.querySelector("#pronunciationResult");
 const pronunciationProgress = document.querySelector("#pronunciationProgress");
 const pronunciationProviderStatus = document.querySelector("#pronunciationProviderStatus");
 const installApp = document.querySelector("#installApp");
+const assessmentForm = document.querySelector("#assessmentForm");
+const assessmentStatus = document.querySelector("#assessmentStatus");
+const adaptiveFocus = document.querySelector("#adaptiveFocus");
+const assessmentControls = {
+  listening: document.querySelector("#assessmentListening"),
+  pronunciation: document.querySelector("#assessmentPronunciation"),
+  response: document.querySelector("#assessmentResponse"),
+  confidence: document.querySelector("#assessmentConfidence"),
+};
+const apiBaseUrl = document.querySelector("#apiBaseUrl");
+const saveApiBaseUrlButton = document.querySelector("#saveApiBaseUrl");
+const apiBaseStatus = document.querySelector("#apiBaseStatus");
+const importLearningData = document.querySelector("#importLearningData");
+const importLearningFile = document.querySelector("#importLearningFile");
+const voiceoverForm = document.querySelector("#voiceoverForm");
+const voiceoverSource = document.querySelector("#voiceoverSource");
+const voiceoverSourceCount = document.querySelector("#voiceoverSourceCount");
+const voiceoverStyle = document.querySelector("#voiceoverStyle");
+const voiceoverFormat = document.querySelector("#voiceoverFormat");
+const voiceoverDuration = document.querySelector("#voiceoverDuration");
+const voiceoverAudience = document.querySelector("#voiceoverAudience");
+const voiceoverStage = document.querySelector("#voiceoverStage");
+const generateVoiceover = document.querySelector("#generateVoiceover");
+const copyVoiceoverPrompt = document.querySelector("#copyVoiceoverPrompt");
+const voiceoverStatus = document.querySelector("#voiceoverStatus");
+const voiceoverServiceStatus = document.querySelector("#voiceoverServiceStatus");
+const voiceoverTitle = document.querySelector("#voiceoverTitle");
+const voiceoverHook = document.querySelector("#voiceoverHook");
+const voiceoverScript = document.querySelector("#voiceoverScript");
+const voiceoverWordCount = document.querySelector("#voiceoverWordCount");
+const voiceoverEstimatedTime = document.querySelector("#voiceoverEstimatedTime");
+const previewVoiceover = document.querySelector("#previewVoiceover");
+const stopVoiceover = document.querySelector("#stopVoiceover");
+const copyVoiceover = document.querySelector("#copyVoiceover");
+const saveVoiceoverDraft = document.querySelector("#saveVoiceoverDraft");
+const voiceoverKeywords = document.querySelector("#voiceoverKeywords");
+const voiceoverCaptions = document.querySelector("#voiceoverCaptions");
+const voiceoverDraftList = document.querySelector("#voiceoverDraftList");
+const openTeleprompter = document.querySelector("#openTeleprompter");
+const downloadVoiceoverSrt = document.querySelector("#downloadVoiceoverSrt");
+const practiceVoiceoverPronunciation = document.querySelector("#practiceVoiceoverPronunciation");
+const copyYouTubePackage = document.querySelector("#copyYouTubePackage");
+const youtubeTitleOptions = document.querySelector("#youtubeTitleOptions");
+const youtubeDescription = document.querySelector("#youtubeDescription");
+const youtubeThumbnailText = document.querySelector("#youtubeThumbnailText");
+const youtubeHashtags = document.querySelector("#youtubeHashtags");
+const youtubeCallToAction = document.querySelector("#youtubeCallToAction");
+const youtubePublishedUrl = document.querySelector("#youtubePublishedUrl");
+const youtubeBrollList = document.querySelector("#youtubeBrollList");
+const youtubeChapterList = document.querySelector("#youtubeChapterList");
+const teleprompterDialog = document.querySelector("#teleprompterDialog");
+const teleprompterTitle = document.querySelector("#teleprompterTitle");
+const closeTeleprompter = document.querySelector("#closeTeleprompter");
+const teleprompterFontSize = document.querySelector("#teleprompterFontSize");
+const teleprompterSpeed = document.querySelector("#teleprompterSpeed");
+const startTeleprompter = document.querySelector("#startTeleprompter");
+const pauseTeleprompter = document.querySelector("#pauseTeleprompter");
+const resetTeleprompter = document.querySelector("#resetTeleprompter");
+const teleprompterContent = document.querySelector("#teleprompterContent");
 
 let mediaRecorder;
 let recordingStream;
@@ -257,6 +331,9 @@ let chatBusy = false;
 let pronunciationProvider = "browser";
 let azureAudioCapture;
 let installPrompt;
+let currentVoiceover;
+let teleprompterAnimationFrame;
+let teleprompterLastFrame = 0;
 
 targetBand.value = state.targetBand;
 dailyMinutes.value = state.dailyMinutes;
@@ -268,17 +345,29 @@ coachSpeechRate.value = state.coachSpeechRate;
 showTranslation.checked = state.showTranslation;
 autoSpeakCoach.checked = state.autoSpeakCoach;
 continuousConversation.checked = state.continuousConversation;
+Object.entries(assessmentControls).forEach(([key, control]) => {
+  control.value = state.assessment[key];
+  document.querySelector(`#assessment${key[0].toUpperCase()}${key.slice(1)}Value`).value = state.assessment[key];
+});
+apiBaseUrl.value = getApiBaseUrl();
 ensureDailyFlowDate();
 
 function loadState() {
   try {
-    return { ...defaultState, ...JSON.parse(localStorage.getItem(stateKey)) };
+    const current = localStorage.getItem(stateKey);
+    if (current) return migrateState(JSON.parse(current), defaultState);
+    for (const legacyKey of legacyStateKeys) {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) return migrateState(JSON.parse(legacy), defaultState);
+    }
+    return migrateState({}, defaultState);
   } catch {
-    return { ...defaultState };
+    return migrateState({}, defaultState);
   }
 }
 
 function saveState() {
+  state.stateVersion = CURRENT_STATE_VERSION;
   localStorage.setItem(stateKey, JSON.stringify(state));
 }
 
@@ -343,6 +432,8 @@ function recordTodayActivity(updates) {
   });
   saveState();
   renderWeeklyReport();
+  renderSkills();
+  if (state.assessment.completed) renderPlan();
 }
 
 function ensureDailyFlowDate() {
@@ -396,8 +487,67 @@ async function getRecordingBlob(id) {
   });
 }
 
+async function getAllRecordingBlobs() {
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(audioStoreName, "readonly");
+    const store = transaction.objectStore(audioStoreName);
+    const keysRequest = store.getAllKeys();
+    const valuesRequest = store.getAll();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(keysRequest.result.map((id, index) => ({ id: String(id), blob: valuesRequest.result[index] })));
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+async function replaceRecordingBlobs(entries) {
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(audioStoreName, "readwrite");
+    const store = transaction.objectStore(audioStoreName);
+    store.clear();
+    entries.forEach(({ id, blob }) => store.put(blob, id));
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, encoded] = dataUrl.split(",", 2);
+  const mime = header.startsWith("data:") && header.endsWith(";base64")
+    ? header.slice(5, -7)
+    : "";
+  if (!mime.startsWith("audio/") || !encoded) throw new Error("录音数据格式不正确");
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mime });
+}
+
 function renderPlan() {
-  const items = planTemplates[state.dailyMinutes] || planTemplates[45];
+  const items = state.assessment.completed
+    ? buildAdaptivePlan(state)
+    : planTemplates[state.dailyMinutes] || planTemplates[45];
   planList.innerHTML = items
     .map(
       ([time, title, body]) => `
@@ -440,14 +590,15 @@ function renderDailyFlow() {
 }
 
 function renderSkills() {
-  const bandBoost = Number(state.targetBand) >= 7.5 ? 4 : 0;
+  const scores = calculateSkillScores(state);
+  const skills = [
+    ["Listening accuracy", scores.listening],
+    ["Pronunciation", scores.pronunciation],
+    ["Response speed", scores.response],
+    ["Speaking confidence", scores.confidence],
+  ];
   skillBars.innerHTML = skills
-    .map(([name, value]) => {
-      let adjusted = value + bandBoost + state.sessionsDone * 2;
-      if (name === "Listening accuracy") adjusted += Math.round(state.listeningBestScore * 0.12);
-      if (name === "Pronunciation") adjusted += Math.round(state.pronunciationBestScore * 0.16);
-      if (name === "Response speed") adjusted += Math.min(state.listeningChecks * 2, 12);
-      adjusted = Math.min(adjusted, 94);
+    .map(([name, adjusted]) => {
       return `
         <div class="skill-row">
           <div class="skill-meta">
@@ -459,6 +610,7 @@ function renderSkills() {
       `;
     })
     .join("");
+  renderAdaptiveFocus();
 }
 
 function renderPrompt() {
@@ -501,6 +653,173 @@ function renderRecordings() {
       `,
     )
     .join("");
+}
+
+function renderAdaptiveFocus() {
+  const { primary, secondary } = getAdaptiveFocus(state);
+  assessmentStatus.textContent = state.assessment.completed ? "已建立基线" : "等待测评";
+  assessmentStatus.dataset.ready = String(Boolean(state.assessment.completed));
+  adaptiveFocus.innerHTML = `
+    <article class="adaptive-focus-card">
+      <span>今天第一重点 · ${primary.score} 分</span>
+      <h3>${escapeHtml(primary.label)}</h3>
+      <p>${escapeHtml(primary.action)}</p>
+    </article>
+    <article class="adaptive-focus-card secondary-focus">
+      <span>迁移练习 · ${secondary.score} 分</span>
+      <h3>${escapeHtml(secondary.label)}</h3>
+      <p>${escapeHtml(secondary.action)}</p>
+    </article>
+  `;
+}
+
+function getVoiceoverSettings() {
+  return {
+    format: voiceoverFormat.value,
+    style: voiceoverStyle.value,
+    duration: Number(voiceoverDuration.value),
+    audience: voiceoverAudience.value,
+  };
+}
+
+function getEditedVoiceover() {
+  const hashtagValues = youtubeHashtags.value.split(/\s+/).map((item) => item.trim()).filter(Boolean);
+  const result = normalizeVoiceoverResult(
+    {
+      ...(currentVoiceover || {}),
+      title: voiceoverTitle.value,
+      hook: voiceoverHook.value,
+      script: voiceoverScript.value,
+      stage: voiceoverStage.value,
+      publishedUrl: youtubePublishedUrl.value,
+      youtube: {
+        ...(currentVoiceover?.youtube || {}),
+        description: youtubeDescription.value,
+        thumbnailText: youtubeThumbnailText.value,
+        hashtags: hashtagValues,
+        callToAction: youtubeCallToAction.value,
+      },
+    },
+    voiceoverSource.value,
+    getVoiceoverSettings(),
+  );
+  if (currentVoiceover?.id) result.id = currentVoiceover.id;
+  if (currentVoiceover?.createdAt) result.createdAt = currentVoiceover.createdAt;
+  return result;
+}
+
+function renderYouTubePackage(result) {
+  youtubeTitleOptions.innerHTML = result.youtube.titles.length
+    ? result.youtube.titles
+        .map((title) => `<button class="youtube-title-option" type="button" data-youtube-title="${escapeHtml(title)}">${escapeHtml(title)}</button>`)
+        .join("")
+    : '<p class="voiceover-empty">生成 YouTube 模式脚本后，这里会显示标题备选。</p>';
+  youtubeDescription.value = result.youtube.description;
+  youtubeThumbnailText.value = result.youtube.thumbnailText;
+  youtubeHashtags.value = result.youtube.hashtags.join(" ");
+  youtubeCallToAction.value = result.youtube.callToAction;
+  youtubePublishedUrl.value = result.publishedUrl || "";
+  youtubeBrollList.innerHTML = result.broll.length
+    ? result.broll.map((item) => `<li><strong>${escapeHtml(item.cue || "画面")}</strong><br />${escapeHtml(item.visual)}</li>`).join("")
+    : "<li>生成后会给出与口播段落对应的画面建议。</li>";
+  youtubeChapterList.innerHTML = result.chapters.length
+    ? result.chapters
+        .map((item) => `<li><strong>${Math.floor(item.seconds / 60)}:${String(item.seconds % 60).padStart(2, "0")}</strong> ${escapeHtml(item.title)}</li>`)
+        .join("")
+    : "<li>长视频生成后会显示章节建议；Shorts 通常不需要章节。</li>";
+}
+
+function renderVoiceoverDerived(result = getEditedVoiceover()) {
+  const spokenText = composeVoiceoverText(result);
+  const wordCount = spokenText.split(/\s+/).filter(Boolean).length;
+  const captions = segmentVoiceoverCaptions(spokenText);
+  voiceoverWordCount.textContent = wordCount;
+  voiceoverEstimatedTime.textContent = estimateVoiceoverSeconds(spokenText);
+  voiceoverKeywords.innerHTML = result.keywords.length
+    ? result.keywords
+        .map((item) => `<span><strong>${escapeHtml(item.english)}</strong>${item.chinese ? ` · ${escapeHtml(item.chinese)}` : ""}</span>`)
+        .join("")
+    : "";
+  voiceoverCaptions.innerHTML = captions.length
+    ? captions.map((caption) => `<li>${escapeHtml(caption)}</li>`).join("")
+    : "<li>输入或生成英文稿后，这里会自动拆分成适合口播字幕的短句。</li>";
+  renderYouTubePackage(result);
+}
+
+function renderVoiceoverResult(result) {
+  currentVoiceover = normalizeVoiceoverResult(result, result.source, result.settings);
+  if (result.id) currentVoiceover.id = result.id;
+  if (result.createdAt) currentVoiceover.createdAt = result.createdAt;
+  voiceoverSource.value = currentVoiceover.source;
+  voiceoverSourceCount.textContent = `${currentVoiceover.source.length}/2400`;
+  voiceoverStyle.value = currentVoiceover.settings.style;
+  voiceoverFormat.value = currentVoiceover.settings.format;
+  voiceoverDuration.value = String(currentVoiceover.settings.duration);
+  voiceoverAudience.value = currentVoiceover.settings.audience;
+  voiceoverStage.value = currentVoiceover.stage;
+  voiceoverTitle.value = currentVoiceover.title;
+  voiceoverHook.value = currentVoiceover.hook;
+  voiceoverScript.value = currentVoiceover.script;
+  renderVoiceoverDerived(currentVoiceover);
+}
+
+function renderVoiceoverDrafts() {
+  const drafts = state.voiceoverDrafts || [];
+  if (!drafts.length) {
+    voiceoverDraftList.innerHTML = '<p class="voiceover-empty">还没有保存草稿。生成或编辑英文稿后，可以保存到这里继续修改。</p>';
+    return;
+  }
+  voiceoverDraftList.innerHTML = drafts
+    .map((draft) => `
+      <article class="voiceover-draft">
+        <span class="voiceover-stage">${escapeHtml({ idea: "选题", draft: "草稿", ready: "待发布", published: "已发布" }[draft.stage] || "草稿")}</span>
+        <strong>${escapeHtml(draft.title || draft.hook || "未命名口播")}</strong>
+        <p>${escapeHtml(draft.source || draft.script)}</p>
+        <p>${draft.durationSeconds || estimateVoiceoverSeconds(draft.script)} 秒 · ${new Date(draft.createdAt).toLocaleDateString("zh-CN")}</p>
+        <div class="voiceover-draft-actions">
+          <button class="secondary" type="button" data-load-voiceover="${escapeHtml(draft.id)}">继续编辑</button>
+          <button class="secondary" type="button" data-delete-voiceover="${escapeHtml(draft.id)}">删除</button>
+        </div>
+      </article>
+    `)
+    .join("");
+}
+
+function downloadTextFile(filename, content, type = "text/plain;charset=utf-8") {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function voiceoverFilename(extension) {
+  const base = (voiceoverTitle.value || "youtube-voiceover")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60) || "youtube-voiceover";
+  return `${base}.${extension}`;
+}
+
+function stopTeleprompterScroll() {
+  if (teleprompterAnimationFrame) cancelAnimationFrame(teleprompterAnimationFrame);
+  teleprompterAnimationFrame = undefined;
+  teleprompterLastFrame = 0;
+}
+
+function runTeleprompterFrame(timestamp) {
+  if (!teleprompterLastFrame) teleprompterLastFrame = timestamp;
+  const elapsed = Math.min(0.1, (timestamp - teleprompterLastFrame) / 1_000);
+  teleprompterLastFrame = timestamp;
+  teleprompterContent.scrollTop += Number(teleprompterSpeed.value) * elapsed;
+  const finished = teleprompterContent.scrollTop + teleprompterContent.clientHeight >= teleprompterContent.scrollHeight - 2;
+  if (finished) {
+    stopTeleprompterScroll();
+    return;
+  }
+  teleprompterAnimationFrame = requestAnimationFrame(runTeleprompterFrame);
 }
 
 function renderChat() {
@@ -595,6 +914,8 @@ function addExpressionItem(text, category, note = "", type = "sentence", keyword
     reviewedDate: "",
     reviewCount: 0,
     mastery: 0,
+    reviewEase: 2.5,
+    reviewInterval: 0,
     nextReviewDate: todayKey(),
   });
   state.expressions = state.expressions.slice(0, 80);
@@ -853,16 +1174,21 @@ function renderDailySummary() {
 
 async function checkAiService() {
   try {
-    const response = await fetch("/api/config");
+    const response = await apiFetch("/api/config", {}, 8_000);
+    if (!response.ok) throw new Error("Service unavailable");
     const config = await response.json();
     aiServiceStatus.textContent = config.deepSeekConfigured ? `${config.model} 在线` : "本地教练";
     aiServiceStatus.dataset.online = String(Boolean(config.deepSeekConfigured));
+    voiceoverServiceStatus.textContent = config.deepSeekConfigured ? `${config.model} 可用` : "需要 AI 后端";
+    voiceoverServiceStatus.dataset.online = String(Boolean(config.deepSeekConfigured));
     pronunciationProvider = config.azureSpeechConfigured ? "azure" : "browser";
     pronunciationProviderStatus.textContent = config.azureSpeechConfigured ? "Azure 音素评分" : "浏览器估分";
     pronunciationProviderStatus.dataset.online = String(Boolean(config.azureSpeechConfigured));
   } catch {
     aiServiceStatus.textContent = "本地教练";
     aiServiceStatus.dataset.online = "false";
+    voiceoverServiceStatus.textContent = "需要 AI 后端";
+    voiceoverServiceStatus.dataset.online = "false";
     pronunciationProvider = "browser";
     pronunciationProviderStatus.textContent = "浏览器估分";
     pronunciationProviderStatus.dataset.online = "false";
@@ -1088,8 +1414,8 @@ function renderFeedback(items) {
     .map(
       ([title, body]) => `
         <article class="feedback-card">
-          <h3>${title}</h3>
-          <p>${body}</p>
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(body)}</p>
         </article>
       `,
     )
@@ -1524,11 +1850,11 @@ async function stopAzurePronunciationAssessment() {
       reference: pronunciationTarget.textContent,
       locale: state.voiceAccent === "en-GB" ? "en-GB" : "en-US",
     });
-    const response = await fetch(`/api/pronunciation?${query}`, {
+    const response = await apiFetch(`/api/pronunciation?${query}`, {
       method: "POST",
       headers: { "Content-Type": "audio/wav" },
       body: wav,
-    });
+    }, 35_000);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Azure 评分失败");
     const issues = data.words
@@ -1719,7 +2045,7 @@ async function requestCoachResponse() {
     .filter((message) => !message.pending)
     .slice(-16)
     .map((message) => ({ role: message.role === "coach" ? "assistant" : "user", content: message.text }));
-  const response = await fetch("/api/chat", {
+  const response = await apiFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -1730,7 +2056,7 @@ async function requestCoachResponse() {
         responseLength: state.responseLength,
       },
     }),
-  });
+  }, 35_000);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "AI coach is unavailable");
   return data;
@@ -1753,6 +2079,8 @@ function saveCorrectionAsMistake(correction) {
     reviewedDate: "",
     reviewCount: 0,
     mastery: 0,
+    reviewEase: 2.5,
+    reviewInterval: 0,
     nextReviewDate: todayKey(),
     keywords: [],
   });
@@ -1826,6 +2154,301 @@ async function sendChatMessage(messageText = chatInput.value) {
     continueListening();
   }
 }
+
+Object.entries(assessmentControls).forEach(([key, control]) => {
+  const output = document.querySelector(`#assessment${key[0].toUpperCase()}${key.slice(1)}Value`);
+  control.addEventListener("input", () => {
+    output.value = control.value;
+  });
+});
+
+assessmentForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  state.assessment = {
+    completed: true,
+    listening: Number(assessmentControls.listening.value),
+    pronunciation: Number(assessmentControls.pronunciation.value),
+    response: Number(assessmentControls.response.value),
+    confidence: Number(assessmentControls.confidence.value),
+    assessedAt: new Date().toISOString(),
+  };
+  saveState();
+  renderPlan();
+  renderSkills();
+  renderFeedback([["Baseline saved", "能力基线已保存。之后的听写、跟读和开口记录会逐渐提高实际表现的权重。"]]);
+});
+
+saveApiBaseUrlButton.addEventListener("click", async () => {
+  saveApiBaseUrlButton.disabled = true;
+  apiBaseStatus.textContent = "正在检查服务…";
+  apiBaseStatus.dataset.tone = "neutral";
+  try {
+    const normalized = setApiBaseUrl(apiBaseUrl.value);
+    apiBaseUrl.value = normalized;
+    if (!normalized) {
+      apiBaseStatus.textContent = "已切换为同源或本地教练模式。";
+      apiBaseStatus.dataset.tone = "success";
+    } else {
+      const response = await apiFetch("/api/health", {}, 8_000);
+      if (!response.ok) throw new Error(`服务返回 ${response.status}`);
+      apiBaseStatus.textContent = "连接成功，线上 AI 能力已启用。";
+      apiBaseStatus.dataset.tone = "success";
+    }
+    await checkAiService();
+  } catch (error) {
+    apiBaseStatus.textContent = `连接失败：${error.message || "请检查地址和后端跨域设置"}`;
+    apiBaseStatus.dataset.tone = "error";
+    await checkAiService();
+  } finally {
+    saveApiBaseUrlButton.disabled = false;
+  }
+});
+
+voiceoverSource.addEventListener("input", () => {
+  voiceoverSourceCount.textContent = `${voiceoverSource.value.length}/2400`;
+});
+
+[voiceoverTitle, voiceoverHook, voiceoverScript].forEach((control) => {
+  control.addEventListener("input", () => {
+    currentVoiceover = getEditedVoiceover();
+    renderVoiceoverDerived(currentVoiceover);
+  });
+});
+
+[youtubeDescription, youtubeThumbnailText, youtubeHashtags, youtubeCallToAction, youtubePublishedUrl, voiceoverStage].forEach((control) => {
+  control.addEventListener("input", () => {
+    currentVoiceover = getEditedVoiceover();
+  });
+});
+
+voiceoverFormat.addEventListener("change", () => {
+  const duration = Number(voiceoverDuration.value);
+  if (voiceoverFormat.value === "youtube_video" && duration < 180) voiceoverDuration.value = "180";
+  if (voiceoverFormat.value === "youtube_short" && duration > 90) voiceoverDuration.value = "60";
+});
+
+voiceoverForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const source = voiceoverSource.value.trim();
+  if (source.length < 10) {
+    voiceoverStatus.textContent = "请先输入至少一句完整的中文原稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+
+  generateVoiceover.disabled = true;
+  generateVoiceover.textContent = "正在改写…";
+  voiceoverStatus.textContent = "正在保留原意并调整成自然口播节奏…";
+  voiceoverStatus.dataset.tone = "neutral";
+  try {
+    const settings = getVoiceoverSettings();
+    const response = await apiFetch("/api/voiceover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source, settings }),
+    }, 60_000);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "英译口播服务暂不可用");
+    const result = normalizeVoiceoverResult(data, source, settings);
+    renderVoiceoverResult(result);
+    voiceoverStatus.textContent = result.notes
+      ? `口播稿已生成。翻译提醒：${result.notes}`
+      : "口播稿已生成，可以直接修改、朗读预览或保存草稿。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch (error) {
+    voiceoverStatus.textContent = `${error.message || "生成失败"}。可以使用“复制备用提示词”，或先配置线上 AI 后端。`;
+    voiceoverStatus.dataset.tone = "error";
+  } finally {
+    generateVoiceover.disabled = false;
+    generateVoiceover.textContent = "生成英文口播";
+  }
+});
+
+copyVoiceoverPrompt.addEventListener("click", async () => {
+  const source = voiceoverSource.value.trim();
+  if (!source) {
+    voiceoverStatus.textContent = "请先输入中文原稿，再复制提示词。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(buildVoiceoverPrompt(source, getVoiceoverSettings()));
+    voiceoverStatus.textContent = "备用提示词已复制，可粘贴到任意支持中文的 AI 中生成英文口播稿。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch {
+    voiceoverStatus.textContent = "复制失败，请确认浏览器允许访问剪贴板。";
+    voiceoverStatus.dataset.tone = "error";
+  }
+});
+
+previewVoiceover.addEventListener("click", () => {
+  const script = composeVoiceoverText(getEditedVoiceover());
+  if (!script) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  speak(script, { lang: state.voiceAccent, rate: 0.92 });
+  voiceoverStatus.textContent = "正在用浏览器英语语音朗读。可以边听边修改停顿和句长。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+stopVoiceover.addEventListener("click", () => {
+  window.speechSynthesis?.cancel();
+  voiceoverStatus.textContent = "朗读已停止。";
+  voiceoverStatus.dataset.tone = "neutral";
+});
+
+copyVoiceover.addEventListener("click", async () => {
+  const result = getEditedVoiceover();
+  if (!result.script) {
+    voiceoverStatus.textContent = "还没有可以复制的英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(formatVoiceoverForClipboard(result));
+    voiceoverStatus.textContent = "英文标题、开场、口播稿和重点表达已复制。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch {
+    voiceoverStatus.textContent = "复制失败，请确认浏览器允许访问剪贴板。";
+    voiceoverStatus.dataset.tone = "error";
+  }
+});
+
+youtubeTitleOptions.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-youtube-title]");
+  if (!button) return;
+  voiceoverTitle.value = button.dataset.youtubeTitle;
+  currentVoiceover = getEditedVoiceover();
+  voiceoverStatus.textContent = "已选用这个 YouTube 标题，你仍可以继续修改。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+copyYouTubePackage.addEventListener("click", async () => {
+  const result = getEditedVoiceover();
+  const content = formatYouTubePackage(result);
+  if (!content) {
+    voiceoverStatus.textContent = "还没有可复制的 YouTube 发布素材。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(content);
+    voiceoverStatus.textContent = "标题、简介、缩略图文案、标签、章节和结尾互动已复制。";
+    voiceoverStatus.dataset.tone = "success";
+  } catch {
+    voiceoverStatus.textContent = "复制失败，请确认浏览器允许访问剪贴板。";
+    voiceoverStatus.dataset.tone = "error";
+  }
+});
+
+downloadVoiceoverSrt.addEventListener("click", () => {
+  const content = buildSrt(getEditedVoiceover());
+  if (!content) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿，再导出字幕。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  downloadTextFile(voiceoverFilename("srt"), `\uFEFF${content}`, "application/x-subrip;charset=utf-8");
+  voiceoverStatus.textContent = "SRT 字幕已下载。时间轴按当前口播语速估算，剪辑后可再微调。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+openTeleprompter.addEventListener("click", () => {
+  const result = getEditedVoiceover();
+  const script = composeVoiceoverText(result);
+  if (!script) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  stopTeleprompterScroll();
+  teleprompterTitle.textContent = result.title || "English Voiceover";
+  teleprompterContent.textContent = script;
+  teleprompterContent.style.fontSize = `${teleprompterFontSize.value}px`;
+  teleprompterContent.scrollTop = 0;
+  teleprompterDialog.showModal();
+});
+
+startTeleprompter.addEventListener("click", () => {
+  if (teleprompterAnimationFrame) return;
+  teleprompterAnimationFrame = requestAnimationFrame(runTeleprompterFrame);
+});
+
+pauseTeleprompter.addEventListener("click", stopTeleprompterScroll);
+
+resetTeleprompter.addEventListener("click", () => {
+  stopTeleprompterScroll();
+  teleprompterContent.scrollTop = 0;
+});
+
+teleprompterFontSize.addEventListener("input", () => {
+  teleprompterContent.style.fontSize = `${teleprompterFontSize.value}px`;
+});
+
+closeTeleprompter.addEventListener("click", () => teleprompterDialog.close());
+teleprompterDialog.addEventListener("close", stopTeleprompterScroll);
+
+practiceVoiceoverPronunciation.addEventListener("click", () => {
+  const selected = voiceoverScript.value.slice(voiceoverScript.selectionStart, voiceoverScript.selectionEnd).trim();
+  const fullScript = composeVoiceoverText(getEditedVoiceover());
+  const firstSentence = fullScript.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || fullScript;
+  const target = (selected || firstSentence).slice(0, 500);
+  if (!target) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  pronunciationTarget.textContent = target;
+  pronunciationScore.textContent = "--";
+  pronunciationResult.innerHTML = "";
+  pronunciationStatus.textContent = "已载入口播句子。先听原句，再点击“开始跟读评分”。";
+  document.querySelector("#practice").scrollIntoView({ behavior: "smooth", block: "start" });
+  voiceoverStatus.textContent = "已把选中句子送到发音复练；未选中文本时默认使用第一句。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+saveVoiceoverDraft.addEventListener("click", () => {
+  const result = getEditedVoiceover();
+  if (!result.script) {
+    voiceoverStatus.textContent = "请先生成或输入英文口播稿，再保存草稿。";
+    voiceoverStatus.dataset.tone = "error";
+    return;
+  }
+  const draft = {
+    ...result,
+    id: currentVoiceover?.id || `voiceover-${Date.now()}`,
+    createdAt: Date.now(),
+  };
+  state.voiceoverDrafts = [draft, ...(state.voiceoverDrafts || []).filter((item) => item.id !== draft.id)].slice(0, 12);
+  currentVoiceover = draft;
+  saveState();
+  renderVoiceoverDrafts();
+  voiceoverStatus.textContent = "草稿已保存在当前浏览器，并会包含在完整备份中。";
+  voiceoverStatus.dataset.tone = "success";
+});
+
+voiceoverDraftList.addEventListener("click", (event) => {
+  const loadButton = event.target.closest("[data-load-voiceover]");
+  const deleteButton = event.target.closest("[data-delete-voiceover]");
+  if (loadButton) {
+    const draft = state.voiceoverDrafts.find((item) => item.id === loadButton.dataset.loadVoiceover);
+    if (!draft) return;
+    renderVoiceoverResult(draft);
+    voiceoverStatus.textContent = "草稿已载入，可以继续修改、朗读或重新生成。";
+    voiceoverStatus.dataset.tone = "success";
+    document.querySelector("#voiceover").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (deleteButton) {
+    state.voiceoverDrafts = state.voiceoverDrafts.filter((item) => item.id !== deleteButton.dataset.deleteVoiceover);
+    if (currentVoiceover?.id === deleteButton.dataset.deleteVoiceover) currentVoiceover = undefined;
+    saveState();
+    renderVoiceoverDrafts();
+    voiceoverStatus.textContent = "草稿已删除。";
+    voiceoverStatus.dataset.tone = "neutral";
+  }
+});
 
 newDrill.addEventListener("click", () => {
   state.drillIndex = (state.drillIndex + 1) % listeningDrills.length;
@@ -2044,15 +2667,12 @@ expressionList.addEventListener("click", (event) => {
 
   if (button.classList.contains("review-expression")) {
     const quality = Number(button.dataset.reviewQuality || 3);
-    item.reviewedDate = todayKey();
-    item.reviewCount = (Number(item.reviewCount) || 0) + 1;
-    item.mastery = Math.max(0, Math.min(8, (Number(item.mastery) || 0) + (quality === 1 ? -1 : quality === 5 ? 2 : 1)));
-    const interval = quality === 1 ? 1 : quality === 3 ? Math.max(2, item.mastery * 2) : Math.max(7, item.mastery * 3);
-    item.nextReviewDate = futureDateKey(interval);
+    const updated = scheduleReview(item, quality, todayKey());
+    Object.assign(item, updated);
     saveState();
     renderExpressions();
     recordTodayActivity({ expressionReviews: 1 });
-    setExpressionStatus(`已安排 ${interval} 天后复习。下一步：不用看文字，把这句话说出来。`, "success");
+    setExpressionStatus(`已安排 ${updated.reviewInterval} 天后复习。下一步：不用看文字，把这句话说出来。`, "success");
     return;
   }
 
@@ -2076,21 +2696,69 @@ copyWeeklyReport.addEventListener("click", async () => {
   }
 });
 
-exportLearningData.addEventListener("click", () => {
-  const backup = {
-    exportedAt: new Date().toISOString(),
-    version: 1,
-    note: "录音音频保存在浏览器 IndexedDB 中，本备份包含录音元数据但不包含二进制音频。",
-    state,
-  };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `english-coach-backup-${todayKey()}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  weeklyReportStatus.textContent = "学习数据备份已导出。录音音频仍保存在当前浏览器本地。";
-  weeklyReportStatus.dataset.tone = "success";
+exportLearningData.addEventListener("click", async () => {
+  exportLearningData.disabled = true;
+  weeklyReportStatus.textContent = "正在整理学习记录和录音…";
+  weeklyReportStatus.dataset.tone = "neutral";
+  try {
+    const audioEntries = await getAllRecordingBlobs();
+    const audio = await Promise.all(
+      audioEntries.map(async ({ id, blob }) => ({ id, type: blob.type, dataUrl: await blobToDataUrl(blob) })),
+    );
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      version: 2,
+      stateVersion: CURRENT_STATE_VERSION,
+      note: "此完整备份包含学习记录和本地录音，可在 English Coach 的恢复备份功能中导入。",
+      state,
+      audio,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `english-coach-full-backup-${todayKey()}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    weeklyReportStatus.textContent = `完整备份已导出，包含 ${audio.length} 条录音。`;
+    weeklyReportStatus.dataset.tone = "success";
+  } catch (error) {
+    weeklyReportStatus.textContent = `备份失败：${error.message || "请稍后重试"}`;
+    weeklyReportStatus.dataset.tone = "error";
+  } finally {
+    exportLearningData.disabled = false;
+  }
+});
+
+importLearningData.addEventListener("click", () => importLearningFile.click());
+
+importLearningFile.addEventListener("change", async () => {
+  const file = importLearningFile.files?.[0];
+  importLearningFile.value = "";
+  if (!file) return;
+  if (file.size > 120 * 1024 * 1024) {
+    weeklyReportStatus.textContent = "备份文件超过 120 MB，无法在浏览器中安全恢复。";
+    weeklyReportStatus.dataset.tone = "error";
+    return;
+  }
+
+  try {
+    const payload = JSON.parse(await file.text());
+    const restored = validateBackupPayload(payload, defaultState);
+    const confirmed = window.confirm("恢复备份会替换当前学习记录。建议先导出当前完整备份。确定继续吗？");
+    if (!confirmed) return;
+    if (Array.isArray(payload.audio)) {
+      const audioEntries = restored.audio.map((item) => ({ id: item.id, blob: dataUrlToBlob(item.dataUrl) }));
+      await replaceRecordingBlobs(audioEntries);
+    }
+    state = restored.state;
+    saveState();
+    weeklyReportStatus.textContent = `恢复完成，已导入 ${restored.audio.length} 条录音，正在刷新…`;
+    weeklyReportStatus.dataset.tone = "success";
+    window.setTimeout(() => window.location.reload(), 350);
+  } catch (error) {
+    weeklyReportStatus.textContent = `恢复失败：${error.message || "备份文件无法读取"}`;
+    weeklyReportStatus.dataset.tone = "error";
+  }
 });
 
 function saveDialogueSettings() {
@@ -2184,4 +2852,6 @@ resetPronunciationPanel();
 renderRecordings();
 renderExpressions();
 renderWeeklyReport();
+renderVoiceoverDrafts();
+renderVoiceoverDerived();
 checkAiService();

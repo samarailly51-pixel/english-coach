@@ -1,0 +1,16 @@
+{
+  "name": "english-coach",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An adaptive speaking and listening coach with optional DeepSeek and Azure Speech integrations.",
+  "scripts": {
+    "start": "node server.mjs",
+    "syntax": "node --check app.js && node --check server.mjs && node --check modules/learning-core.mjs && node --check modules/api-client.mjs && node --check modules/voiceover-core.mjs",
+    "test": "node --test --test-concurrency=1",
+    "check": "npm run syntax && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

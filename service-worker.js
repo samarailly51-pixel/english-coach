@@ -1,9 +1,12 @@
-const CACHE_NAME = "english-coach-v8";
+const CACHE_NAME = "english-coach-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./modules/learning-core.mjs",
+  "./modules/api-client.mjs",
+  "./modules/voiceover-core.mjs",
   "./manifest.webmanifest",
   "./assets/english-coach-hero.png",
   "./assets/icon-192.png",

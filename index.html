@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#087f8c" />
+    <meta name="description" content="专注听力、跟读和真实开口的自适应英语教练。" />
+    <meta name="english-coach-api" content="" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="English Coach" />
+    <meta property="og:description" content="听得懂 · 敢开口 · 接得住话" />
+    <meta property="og:image" content="https://samarailly51-pixel.github.io/english-coach/assets/og.png" />
+    <meta property="og:image:width" content="1536" />
+    <meta property="og:image:height" content="1024" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="English Coach" />
+    <meta name="twitter:description" content="听得懂 · 敢开口 · 接得住话" />
+    <meta name="twitter:image" content="https://samarailly51-pixel.github.io/english-coach/assets/og.png" />
     <title>English Coach | Speaking & Listening</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
@@ -24,6 +36,7 @@
               <a href="#practice">听说训练</a>
               <a href="#listening">听力</a>
               <a href="#dialogue">对话</a>
+              <a href="#voiceover">英译口播</a>
               <a href="#expressions">素材库</a>
               <a href="#weekly-report">周报</a>
             </div>
@@ -98,6 +111,53 @@
               </div>
             </div>
             <div class="skill-bars" id="skillBars"></div>
+          </section>
+
+          <section class="panel adaptive-panel wide" id="adaptive-plan">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Adaptive Coach</p>
+                <h2>能力基线与今日重点</h2>
+              </div>
+              <span class="assessment-badge" id="assessmentStatus">等待测评</span>
+            </div>
+            <div class="adaptive-layout">
+              <form class="assessment-form" id="assessmentForm">
+                <p>按现在的真实感受评分。练习数据积累后，系统会逐渐用实际表现替代自评。</p>
+                <label>
+                  听懂关键词
+                  <input id="assessmentListening" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentListeningValue">50</output>
+                </label>
+                <label>
+                  发音和节奏
+                  <input id="assessmentPronunciation" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentPronunciationValue">50</output>
+                </label>
+                <label>
+                  即时回应
+                  <input id="assessmentResponse" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentResponseValue">50</output>
+                </label>
+                <label>
+                  开口信心
+                  <input id="assessmentConfidence" type="range" min="20" max="90" step="10" value="50" />
+                  <output id="assessmentConfidenceValue">50</output>
+                </label>
+                <button type="submit">保存能力基线</button>
+              </form>
+              <div class="adaptive-focus" id="adaptiveFocus" aria-live="polite"></div>
+            </div>
+            <details class="cloud-settings">
+              <summary>线上 AI 服务设置</summary>
+              <p>GitHub Pages 可连接单独部署的 English Coach 后端；留空时自动使用本地教练。</p>
+              <div class="cloud-settings-row">
+                <label for="apiBaseUrl">后端地址</label>
+                <input id="apiBaseUrl" type="url" inputmode="url" placeholder="https://your-api.example.com" />
+                <button id="saveApiBaseUrl" class="secondary" type="button">保存并测试</button>
+              </div>
+              <p class="form-status" id="apiBaseStatus" aria-live="polite"></p>
+            </details>
           </section>
 
           <section class="panel listening-panel wide" id="listening">
@@ -274,6 +334,158 @@
             </div>
           </section>
 
+          <section class="panel voiceover-panel wide" id="voiceover">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Creator Studio</p>
+                <h2>YouTube 英文创作工作室</h2>
+              </div>
+              <span class="service-status" id="voiceoverServiceStatus">需要 AI 后端</span>
+            </div>
+            <div class="voiceover-layout">
+              <form class="voiceover-source" id="voiceoverForm">
+                <label class="input-label" for="voiceoverSource">
+                  中文原稿
+                  <textarea id="voiceoverSource" maxlength="2400" rows="10" placeholder="粘贴你的中文选题、观点或视频草稿。系统会保留原意，并改写成适合 YouTube 国际观众的自然英文口播稿。"></textarea>
+                </label>
+                <div class="voiceover-source-meta">
+                  <span id="voiceoverSourceCount">0/2400</span>
+                  <span>不会把原稿保存到服务器</span>
+                </div>
+                <div class="voiceover-settings">
+                  <label>
+                    内容形态
+                    <select id="voiceoverFormat">
+                      <option value="youtube_short">YouTube Shorts</option>
+                      <option value="youtube_video">YouTube 长视频</option>
+                      <option value="general">通用英文口播</option>
+                    </select>
+                  </label>
+                  <label>
+                    口播风格
+                    <select id="voiceoverStyle">
+                      <option value="natural">自然口语</option>
+                      <option value="knowledge">知识科普</option>
+                      <option value="story">故事叙述</option>
+                      <option value="opinion">观点评论</option>
+                    </select>
+                  </label>
+                  <label>
+                    目标时长
+                    <select id="voiceoverDuration">
+                      <option value="30">约 30 秒</option>
+                      <option value="60" selected>约 60 秒</option>
+                      <option value="90">约 90 秒</option>
+                      <option value="180">约 3 分钟</option>
+                      <option value="300">约 5 分钟</option>
+                    </select>
+                  </label>
+                  <label>
+                    创作阶段
+                    <select id="voiceoverStage">
+                      <option value="idea">选题</option>
+                      <option value="draft" selected>草稿</option>
+                      <option value="ready">待发布</option>
+                      <option value="published">已发布</option>
+                    </select>
+                  </label>
+                  <label>
+                    目标受众
+                    <select id="voiceoverAudience">
+                      <option value="global">普通国际受众</option>
+                      <option value="learners">英语学习者</option>
+                      <option value="professional">职场专业受众</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="voiceover-actions">
+                  <button id="generateVoiceover" type="submit">生成英文口播</button>
+                  <button id="copyVoiceoverPrompt" class="secondary" type="button">复制备用提示词</button>
+                </div>
+                <p class="form-status" id="voiceoverStatus" aria-live="polite"></p>
+              </form>
+
+              <div class="voiceover-result">
+                <div class="voiceover-result-head">
+                  <div>
+                    <p class="drill-label">English Script</p>
+                    <h3>可编辑英文稿</h3>
+                  </div>
+                  <div class="voiceover-metrics" aria-live="polite">
+                    <span><strong id="voiceoverWordCount">0</strong> 词</span>
+                    <span>约 <strong id="voiceoverEstimatedTime">0</strong> 秒</span>
+                  </div>
+                </div>
+                <label class="input-label" for="voiceoverTitle">英文标题</label>
+                <input id="voiceoverTitle" type="text" maxlength="240" placeholder="AI 生成后仍可手动修改" />
+                <label class="input-label" for="voiceoverHook">开场钩子</label>
+                <textarea id="voiceoverHook" rows="3" placeholder="A concise opening hook..."></textarea>
+                <label class="input-label" for="voiceoverScript">完整口播稿</label>
+                <textarea id="voiceoverScript" rows="11" placeholder="生成后的英文口播稿会显示在这里；你也可以直接粘贴自己的英文稿进行朗读和分句。"></textarea>
+                <div class="voiceover-actions">
+                  <button id="previewVoiceover" type="button">朗读预览</button>
+                  <button id="stopVoiceover" class="secondary" type="button">停止</button>
+                  <button id="copyVoiceover" class="secondary" type="button">复制成稿</button>
+                  <button id="saveVoiceoverDraft" class="secondary" type="button">保存草稿</button>
+                  <button id="openTeleprompter" class="secondary" type="button">打开提词器</button>
+                  <button id="downloadVoiceoverSrt" class="secondary" type="button">下载 SRT</button>
+                  <button id="practiceVoiceoverPronunciation" class="secondary" type="button">发音复练</button>
+                </div>
+                <div class="voiceover-keywords" id="voiceoverKeywords"></div>
+                <details class="voiceover-captions">
+                  <summary>查看分句字幕</summary>
+                  <ol id="voiceoverCaptions"></ol>
+                </details>
+                <section class="youtube-package" aria-label="YouTube 发布素材包">
+                  <div class="youtube-package-head">
+                    <div>
+                      <p class="drill-label">YouTube Package</p>
+                      <h3>发布素材包</h3>
+                    </div>
+                    <button id="copyYouTubePackage" class="secondary" type="button">复制素材包</button>
+                  </div>
+                  <div>
+                    <span class="youtube-field-label">标题备选</span>
+                    <div id="youtubeTitleOptions" class="youtube-title-options"></div>
+                  </div>
+                  <label class="input-label" for="youtubeDescription">视频简介</label>
+                  <textarea id="youtubeDescription" rows="5" placeholder="AI 生成的 YouTube description..."></textarea>
+                  <div class="youtube-fields">
+                    <label>
+                      缩略图短文案
+                      <input id="youtubeThumbnailText" type="text" maxlength="120" placeholder="3-6 words" />
+                    </label>
+                    <label>
+                      Hashtags
+                      <input id="youtubeHashtags" type="text" placeholder="#English #Learning" />
+                    </label>
+                  </div>
+                  <label class="input-label" for="youtubeCallToAction">结尾互动</label>
+                  <textarea id="youtubeCallToAction" rows="2" placeholder="A natural question or call to action..."></textarea>
+                  <label class="input-label" for="youtubePublishedUrl">发布链接（可选）</label>
+                  <input id="youtubePublishedUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." />
+                  <div class="youtube-planning">
+                    <details open>
+                      <summary>分镜 / B-roll 建议</summary>
+                      <ol id="youtubeBrollList"></ol>
+                    </details>
+                    <details>
+                      <summary>章节建议</summary>
+                      <ol id="youtubeChapterList"></ol>
+                    </details>
+                  </div>
+                </section>
+              </div>
+            </div>
+            <div class="voiceover-drafts">
+              <div class="voiceover-drafts-head">
+                <h3>最近草稿</h3>
+                <span>仅保存在当前浏览器</span>
+              </div>
+              <div id="voiceoverDraftList" class="voiceover-draft-list"></div>
+            </div>
+          </section>
+
           <section class="panel expression-panel wide" id="expressions">
             <div class="panel-heading">
               <div>
@@ -366,7 +578,9 @@
               <div class="weekly-report-tools">
                 <span id="weeklyDateRange"></span>
                 <button id="copyWeeklyReport" class="secondary" type="button">复制周报</button>
-                <button id="exportLearningData" class="secondary" type="button">导出备份</button>
+                <button id="exportLearningData" class="secondary" type="button">完整备份</button>
+                <button id="importLearningData" class="secondary" type="button">恢复备份</button>
+                <input id="importLearningFile" type="file" accept="application/json,.json" hidden />
               </div>
             </div>
             <div class="weekly-metrics">
@@ -434,10 +648,37 @@
     <nav class="mobile-nav" aria-label="移动端导航">
       <a href="#practice">今日</a>
       <a href="#listening">练习</a>
+      <a href="#voiceover">口播</a>
       <a href="#expressions">素材库</a>
       <a href="#weekly-report">周报</a>
     </nav>
 
-    <script src="./app.js"></script>
+    <dialog class="teleprompter-dialog" id="teleprompterDialog">
+      <div class="teleprompter-shell">
+        <div class="teleprompter-head">
+          <div>
+            <p class="section-kicker">Teleprompter</p>
+            <h2 id="teleprompterTitle">English Voiceover</h2>
+          </div>
+          <button id="closeTeleprompter" class="secondary" type="button" aria-label="关闭提词器">关闭</button>
+        </div>
+        <div class="teleprompter-controls">
+          <label>
+            字号
+            <input id="teleprompterFontSize" type="range" min="28" max="72" value="46" />
+          </label>
+          <label>
+            滚动速度
+            <input id="teleprompterSpeed" type="range" min="10" max="80" value="34" />
+          </label>
+          <button id="startTeleprompter" type="button">开始</button>
+          <button id="pauseTeleprompter" class="secondary" type="button">暂停</button>
+          <button id="resetTeleprompter" class="secondary" type="button">回到开头</button>
+        </div>
+        <div id="teleprompterContent" class="teleprompter-content" tabindex="0"></div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
   </body>
 </html>
